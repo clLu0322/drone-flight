@@ -11,9 +11,9 @@ class FieldGrid:
     def __init__(self, ring, cell_m):
         geo = Polygon(ring)
         if not geo.is_valid or geo.is_empty or geo.area == 0:
-            raise ValueError("實驗區邊界無效。")
+            raise ValueError("The study area boundary is invalid.")
         if not math.isfinite(cell_m) or cell_m <= 0:
-            raise ValueError("網格大小必須是正的公尺數。")
+            raise ValueError("Grid cell size must be a positive distance in metres.")
         center = geo.centroid
         crs = CRS.from_proj4(f"+proj=aeqd +lon_0={center.x} +lat_0={center.y} +datum=WGS84 +units=m")
         self.forward = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
@@ -22,14 +22,14 @@ class FieldGrid:
         left, bottom, right, top = self.field.bounds
         nx, ny = math.ceil((right-left)/cell_m), math.ceil((top-bottom)/cell_m)
         if nx * ny > 2_000_000:
-            raise ValueError("超過兩百萬個網格，請增大 --cell-m 或縮小實驗區。")
+            raise ValueError("The grid exceeds two million cells. Increase --cell-m or select a smaller study area.")
         self.x = np.linspace(left, right, nx+1)
         self.y = np.linspace(bottom, top, ny+1)
         self.xc = (self.x[:-1] + self.x[1:]) / 2
         self.yc = (self.y[:-1] + self.y[1:]) / 2
         self.inside = intersects_xy(self.field, self.xc[None, :], self.yc[:, None])
         if not self.inside.any():
-            raise ValueError("沒有網格中心落在實驗區內，請減小 --cell-m。")
+            raise ValueError("No cell centres fall inside the study area. Decrease --cell-m.")
 
     def accumulate(self, en, fractions, sums, counts):
         x, y = en.T
@@ -48,7 +48,7 @@ def project_image(mask, cap):
     """Project 12x16 image-block centres onto a level plane; return (east, north) offsets."""
     height, width = mask.shape
     if height < 12 or width < 16:
-        raise ValueError("照片需至少 16 × 12 像素。")
+        raise ValueError("Each photo must be at least 16 by 12 pixels.")
     ys, xs = np.linspace(0,height,13,dtype=int), np.linspace(0,width,17,dtype=int)
     pixels = np.add.reduceat(np.add.reduceat(mask, ys[:-1], axis=0, dtype=np.int64),
                              xs[:-1], axis=1)
@@ -83,10 +83,10 @@ def load_tcd(model_name):
         processor, model = load(False)
     tree_ids = [int(i) for i, label in model.config.id2label.items() if label.lower() == "tree"]
     if len(tree_ids) != 1:
-        raise ValueError("TCD 模型須有名為 tree 的樹冠類別。")
+        raise ValueError("The TCD model must have a canopy class named tree.")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model.eval().to(device)
-    print(f"TCD：{model_name} ({device})", flush=True)
+    print(f"TCD model: {model_name} ({device})", flush=True)
 
     @torch.inference_mode()
     def segment(image):
@@ -121,7 +121,7 @@ def infer(grid, captures, model_name):
     segment = load_tcd(model_name)
     stats = []
     for index, cap in enumerate(captures, 1):
-        print(f"處理 {index}/{len(captures)}：{cap.photo.name}", flush=True)
+        print(f"Processing {index}/{len(captures)}: {cap.photo.name}", flush=True)
         with Image.open(cap.photo) as image:
             mask = segment(ImageOps.exif_transpose(image).convert("RGB"))
         en, fractions = project_image(mask, cap)
@@ -130,9 +130,9 @@ def infer(grid, captures, model_name):
         stats.append({"photo":cap.photo.name,"waypoint_id":cap.waypoint_id,"observations":used})
     known = counts > 0
     if not known.any():
-        raise ValueError("照片沒有落在實驗區網格的有效觀測。請檢查位置、相機姿態、離地高度和場地。")
+        raise ValueError("No usable photo observations fall inside the study area. Check the location, camera orientation, height above ground and site boundary.")
     if known.sum() > 4000:
-        raise ValueError("觀測網格超過 4000 格，精確 GP 需要較多記憶體。請加大 --cell-m 後再執行。")
+        raise ValueError("More than 4,000 cells contain observations. Increase --cell-m to reduce memory use for the exact GP.")
     yy,xx = np.where(known)
     values = sums[known]/counts[known]
     model = GaussianProcessRegressor(kernel=Matern(20.0,nu=1.5)+WhiteKernel(.01),

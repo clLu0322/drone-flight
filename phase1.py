@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from mission_format import same_saved_file, waypoint_rows
+
 EPS = 1e-11
 
 
@@ -97,15 +99,15 @@ def boundary_arc(ring, start, end):
 
 def transect_stops(polygon, lanes, photos):
     if lanes < 1 or photos < 1:
-        raise ValueError("航帶數和每段拍照點數都必須至少為 1。")
+        raise ValueError("Use at least one transect and one stop per segment.")
     raw = polygon["geometry"]["coordinates"][0][:-1]
     west, east = min(p[0] for p in raw), max(p[0] for p in raw)
     south, north = min(p[1] for p in raw), max(p[1] for p in raw)
     width, height = east - west, north - south
     if width == 0 or height == 0:
-        raise ValueError("實驗區需具有面積。")
+        raise ValueError("The study area must have a nonzero area.")
     if any(abs(a[0]-b[0]) > 180 for a, b in zip(raw, raw[1:]+raw[:1])):
-        raise ValueError("這個場地跨越換日線，請沿換日線分區規劃。")
+        raise ValueError("Split the field at the antimeridian and plan each part separately.")
     ring = [((lon - west) / width, (lat - south) / height) for lon, lat in raw]
     edges = list(zip(ring, ring[1:] + ring[:1]))
     xscale = width * math.cos(math.radians((south + north) / 2))
@@ -142,17 +144,17 @@ def plan(polygon, lanes, photos):
     features = [polygon]
     rows = []
     for order, (lon, lat, lane) in enumerate(transect_stops(polygon, lanes, photos), start=1):
-        row = {"順序": order, "航點": f"P1-{order:02d}", "緯度": lat, "經度": lon,
-               "航帶": lane or "", "動作": "拍照" if lane else "通過",
-               "鏡頭": "垂直向下" if lane else "", "張數": 1 if lane else 0}
+        row = {"sequence": order, "waypoint_id": f"P1-{order:02d}", "latitude": lat, "longitude": lon,
+               "transect": lane or "", "action": "take_photo" if lane else "transit",
+               "camera": "nadir" if lane else "", "photo_count": 1 if lane else 0}
         rows.append(row)
         features.append(feature("Point", [lon, lat], dict(row, **{
             "marker-color": "#b2570c" if lane else "#66707a",
             "marker-symbol": "camera" if lane else "circle",
         })))
     if len(rows) > 1:
-        features.append(feature("LineString", [[r["經度"], r["緯度"]] for r in rows],
-                                {"名稱": "Phase 1 航點順序", "stroke": "#254fb9", "stroke-width": 3}))
+        features.append(feature("LineString", [[r["longitude"], r["latitude"]] for r in rows],
+                                {"name": "Phase 1 flight order", "stroke": "#254fb9", "stroke-width": 3}))
     return {"type": "FeatureCollection", "features": features}, rows
 
 
@@ -176,19 +178,24 @@ def save(folder, collection, rows):
                 raise
             for file in staging.iterdir():
                 existing = destination / file.name
-                if not existing.is_file() or existing.read_bytes() != file.read_bytes():
-                    raise ValueError("phase1 內已有不同版本。請另選場次資料夾產生新版本。") from None
-    count = sum(row["張數"] for row in rows)
-    print(f"Phase 1 共 {len(rows)} 個航點、{count} 張照片。")
+                if not same_saved_file(existing, file):
+                    raise ValueError("A different Phase 1 plan is already saved. Use a new survey folder for a different plan.") from None
+    count = sum(row["photo_count"] for row in rows)
+    print(f"Phase 1 has {len(rows)} waypoints and {count} planned photos.")
     print(destination/"route.geojson")
     print(destination/"waypoints.csv")
 
 def show(folder):
     path = folder / "phase1" / "waypoints.csv"
     if not path.is_file():
-        raise ValueError("這個場次還沒有 Phase 1，請先執行 phase1。")
-    print("Phase 1 航點與拍照指示")
+        raise ValueError("No Phase 1 plan exists for this survey. Run phase1 first.")
+    print("Phase 1 waypoints and camera instructions")
     with path.open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
-            camera = f"{row['鏡頭']}，拍 {row['張數']} 張" if row["動作"] == "拍照" else "不拍照"
-            print(f"{row['航點']}　{row['緯度']}, {row['經度']}　{row['動作']}　{camera}")
+        for row in waypoint_rows(stream):
+            if row["action"] == "take_photo":
+                unit = "photo" if row["photo_count"] == "1" else "photos"
+                orientation = "pointing straight down (nadir)" if row["camera"] == "nadir" else row["camera"]
+                instruction = f"Take {row['photo_count']} {unit} with the camera {orientation}."
+            else:
+                instruction = "Transit. No photo."
+            print(f"{row['waypoint_id']}  {row['latitude']}, {row['longitude']}  {instruction}")

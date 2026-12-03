@@ -1,63 +1,68 @@
-# Phase 2 樹冠熱圖與搜索區確認
+# Phase 2 operator guide
 
-第一趟飛行結束後，廠商回傳照片與拍攝紀錄。分析者在電腦上產生樹冠覆蓋率熱圖，實驗負責人可以在同一張圖上反覆圈選。按「確認搜索區域並產生航點」後，才會建立第二趟搜索任務。
+After the first flight, the aircraft operator returns the RGB photos and a capture log. The analyst generates a tree canopy cover map. The person responsible for the experiment draws the search boundary on the map and chooses **Confirm area and generate waypoints** to release the second-flight plan.
 
-## 準備照片和拍攝紀錄
+## Record the actual capture pose
 
-在專案目錄執行下列指令，將「場次」換成已有 `000-area.geojson` 和 `phase1/waypoints.csv` 的資料夾。空表會為每個預定拍照點預填航點編號。
+Run this command in the project directory. Replace `field-a` with the survey folder that contains `000-area.geojson` and `phase1/waypoints.csv`.
 
 ```sh
-python3 phase2.py template --folder 場次
+python3 phase2.py template --folder field-a
 ```
 
-請廠商填寫產生的 `captures.csv`。每張照片佔一行，一個航點可對應多張照片。未拍攝的航點可保留空行。數值欄位使用照片曝光當下的紀錄。
+The resulting `captures.csv` lists the planned photo stops. Fill in one row per exposure. Several photos can reference the same waypoint. For a stop with no image, leave the prefilled waypoint ID and leave the other columns blank.
 
-| 欄位 | 填寫內容 |
+| Column | Value at exposure |
 | --- | --- |
-| photo | 照片路徑，以 CSV 所在資料夾為基準，例如 photos/IMG_001.jpg |
-| waypoint_id | 第一趟的航點編號，例如 P1-01 |
-| latitude、longitude | 相機拍攝時的 WGS84 緯度、經度，單位為度 |
-| altitude_agl_m | 相機距當地地面投影平面的垂直高度，單位為公尺 |
-| yaw_deg | 相機航向角，真北為 0°、順時針為正；垂直俯拍時以影像向上的方向為準 |
-| pitch_deg | 相機俯仰角，水平為 0°、垂直俯拍為 −90° |
-| roll_deg | 相機繞光軸的滾轉角。相對零滾轉影像，向右的軸往畫面下方旋轉為正 |
-| hfov_deg | 套用 EXIF 顯示方向後的實際影像水平視角，單位為度 |
+| `photo` | Image path relative to the capture log, for example `photos/IMG_001.jpg`. |
+| `waypoint_id` | Phase 1 photo stop ID, for example `P1-01`. |
+| `latitude`, `longitude` | Actual WGS84 camera position in decimal degrees. |
+| `altitude_agl_m` | Camera height in metres above the local ground plane used for projection. |
+| `yaw_deg` | Camera heading clockwise from true north. For a nadir image, use the heading of the top of the displayed image. |
+| `pitch_deg` | Camera pitch in degrees. Horizontal is 0°, straight down is −90°. |
+| `roll_deg` | Optical roll in degrees. Positive roll rotates the camera's right axis toward the bottom of the zero-roll image. |
+| `hfov_deg` | Horizontal field of view in degrees for the image after applying EXIF display orientation. |
 
-如果雲台獨立轉向，要填寫相機的對地姿態。投影使用平坦地面、方形像素與已校正鏡頭的假設；大高差場地需要地形資料才能改善定位精度。
+For an independently moving gimbal, supply the camera orientation relative to the ground. Projection assumes a locally level surface, square pixels and a corrected lens. Sites with large elevation differences need terrain information for accurate ground positions.
 
-## 執行
+## Generate the canopy map
 
-Phase 2 已在 Python 3.11 測試。建議在獨立環境安裝套件；圈選視窗另需 Python 的 Tk 桌面支援。Windows 可把 `python3` 改為所用環境的 `python`。
+Phase 2 was tested with Python 3.11. Install the required packages in a dedicated Python environment. Interactive review also requires Tk and a desktop display. On Windows, `python` can be used for the active environment.
 
 ```sh
 python3 -m pip install -r requirements-phase2.txt
-python3 phase2.py prepare --folder 場次
+python3 phase2.py prepare --folder field-a
 ```
 
-直接執行 `python3 phase2.py` 也可以用桌面對話框依序選擇場次和拍攝紀錄。預設從場次資料夾讀取 `captures.csv`。其他位置可用 `--captures 路徑`。首次載入模型需要下載權重，已有快取時會優先使用。可用 `--model 本機模型資料夾` 指定離線模型。
+By default the command reads `field-a/captures.csv`. Use `--captures PATH` for a different log. Running `python3 phase2.py` without arguments opens file pickers for the survey folder and capture log. The first model load needs internet access unless the weights are cached or supplied using `--model MODEL_DIRECTORY`.
 
-畫面上的深綠色代表樹冠覆蓋率高，黑點標出有照片直接觀測的網格。地圖上方為北，座標軸單位為公尺。依序點選至少三個角點，可以撤回或重畫；使用工具列的平移、縮放後，請先解除該工具再加點。選區的整個邊界都要位於實驗區內。
+## Select and approve the search area
 
-確認前可調整航帶數與各段觀察點數。預設各為三，沿南北方向往返。按確認後，圖上會出現 P2 航點與連線；視窗下方會顯示儲存位置。
+1. Read the map with north at the top. Dark green indicates higher canopy cover. Dots mark cells containing photo observations. The axes show metres east and north.
+2. Click at least three corners in perimeter order. Keep the entire selection inside the study boundary. Use **Undo corner** or **Clear selection** to revise it. Turn off the toolbar's pan or zoom tool before adding corners.
+3. Set **Transects** and **Stops per segment**. Both default to three. These values control the north–south search lines and the observation points in each continuous line segment.
+4. Choose **Confirm area and generate waypoints**. The window displays the P2 waypoints and their connecting line. The status message gives the output folder.
 
-## 暫停與交付
+The review demo uses a precomputed map from nine simulator images and a fictional geographic origin. It starts with no approved area. Copy the demo folder before confirming if several people need independent practice runs. [Preview the example heatmap](examples/review-demo/heatmap.png)
 
-分析完成時，終端機會印出本次 `phase2/run-…` 的路徑。可以先只存熱圖，稍後再開同一張圖圈選。
+## Pause, reopen and deliver
+
+To compute a heatmap on a machine without a display, save the map first. Later, run `review` with the actual run directory printed by `prepare`.
 
 ```sh
-python3 phase2.py prepare --folder 場次 --no-window
-python3 phase2.py review "場次/phase2/實際的run資料夾名稱"
+python3 phase2.py prepare --folder field-a --no-window
+python3 phase2.py review "field-a/phase2/run-REPLACE-WITH-YOUR-RUN"
 ```
 
-| 階段 | 本次 run 資料夾內的產物 |
+| When available | Files inside the run directory |
 | --- | --- |
-| 計算完成，可暫停 | `heatmap.png` 為預覽圖；`grid.npz` 和 `survey.json` 保留網格、觀測數與場地資料，供重開圈選 |
-| 按下確認後 | `confirmed/search-area.geojson` 記錄核准範圍；`confirmed/route.geojson` 和 `confirmed/waypoints.csv` 記錄第二趟航線、編號、WGS84 座標、搜索觀察點與轉場動作 |
+| After analysis | `heatmap.png` for visual review, plus `grid.npz` and `survey.json` to reopen the same map and study boundary. |
+| After approval | `confirmed/search-area.geojson` records the selected boundary. `confirmed/route.geojson` and `confirmed/waypoints.csv` contain the flight sequence, WGS84 coordinates and the `search_observe` or `transit` action at each stop. |
 
-重開已確認的 run 會顯示已選範圍與航線。重新分析會建立新 run。飛行高度、速度、觀察方式與起降位置仍須由實驗方依場地與機型決定。輸出為廠商整合用任務資料。
+Reopening an approved run displays the saved selection and route. A fresh analysis creates a separate run. The operator and the research team agree on altitude, speed, observation procedure, and takeoff and landing positions before aircraft integration.
 
-## 熱圖計算方式
+## How canopy cover is estimated
 
-工具以 Restor 的 SegFormer-B2 TCD 模型分割樹冠。大圖使用有相鄰脈絡的分塊推論，維持原始像素比例。模型針對約 10 cm/px 的空拍影像訓練，場地解析度會影響分割結果。 [模型卡](https://huggingface.co/restor/tcd-segformer-mit-b2)
+The Restor SegFormer-B2 TCD model classifies tree canopy in RGB imagery. Large photos are processed in tiles with surrounding context at the original pixel scale. The model was trained on aerial imagery at approximately 10 cm per pixel. Ground resolution affects segmentation quality. [Restor TCD model card](https://huggingface.co/restor/tcd-segformer-mit-b2)
 
-每張影像分為 12 × 16 區塊。各塊的樹冠像素比例依相機位置、姿態、水平視角投影到當地公尺網格。實驗區內有觀測的網格使用平均值，其餘以 Matérn 高斯過程推估。這一版固定長度尺度為 20 公尺，使用標準化觀測值、白雜訊變異 0.01，預設網格為 10 公尺；`--cell-m` 可調整網格。區外留白。熱圖數值表示樹冠覆蓋率，搜索區由實驗負責人圈定。
+Each photo is divided into 12 rows and 16 columns. The fraction of canopy pixels in each block is projected onto a local metric grid using the capture pose and horizontal field of view. Observed cells use the mean of their observations. A Gaussian process with a Matérn kernel estimates canopy cover in the remaining cells. It uses a fixed 20 m length scale, normalized observations and a white-noise variance of 0.01. The default target cell size is 10 m and can be changed with `--cell-m`. Areas outside the study boundary are blank.

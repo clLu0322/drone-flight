@@ -30,12 +30,12 @@ class PhaseOneTest(BriefCLI, unittest.TestCase):
             self.assertAlmostEqual(pos[0],lon/1000)
             self.assertAlmostEqual(pos[1],lat/1000)
         self.assertEqual(features[-1]["geometry"]["coordinates"], xy)
-        self.assertEqual([int(r["順序"]) for r in rows],list(range(1,10)))
+        self.assertEqual([int(r["sequence"]) for r in rows],list(range(1,10)))
         for point,row in zip(pts,rows):
-            self.assertEqual(point["properties"]["動作"],"拍照")
-            self.assertEqual(point["properties"]["張數"],1)
-            self.assertEqual(row["鏡頭"],"垂直向下")
-            self.assertEqual([float(row["經度"]),float(row["緯度"])],point["geometry"]["coordinates"])
+            self.assertEqual(point["properties"]["action"],"take_photo")
+            self.assertEqual(point["properties"]["photo_count"],1)
+            self.assertEqual(row["camera"],"nadir")
+            self.assertEqual([float(row["longitude"]),float(row["latitude"])],point["geometry"]["coordinates"])
 
     def test_concave_site_uses_transit_only_when_a_leg_would_leave_site(self):
         # U-shaped area. The void is 2 < x < 4, y > 2.
@@ -43,7 +43,7 @@ class PhaseOneTest(BriefCLI, unittest.TestCase):
                      "0.002,0.004","0.002,0.002","0.006,0.002","0.006,0"])
         features, rows = self.result()
         route = features[-1]["geometry"]["coordinates"]
-        self.assertTrue(any(r["動作"]=="通過" and r["張數"]=="0" for r in rows))
+        self.assertTrue(any(r["action"]=="transit" and r["photo_count"]=="0" for r in rows))
         for a,b in zip(route,route[1:]):
             for i in range(101):
                 x,y=(a[k]+(b[k]-a[k])*i/100 for k in (0,1))
@@ -71,8 +71,8 @@ class PhaseOneTest(BriefCLI, unittest.TestCase):
         self.select(["24,120","24,120.01","24.01,120.01","24.01,120"],"--photos","1")
         text = self.run_tool("show")
         self.assertIn("P1-03", text)
-        self.assertIn("垂直向下", text)
-        self.assertIn("拍照", text)
+        self.assertIn("nadir", text)
+        self.assertIn("Take 1 photo", text)
         self.assertNotIn("P1-01", self.run_tool("show","0"))
         self.run_tool("add","--at","24.003,120.004","--action","補充說明")
         self.assertIn("補充說明",self.run_tool("show"))
@@ -83,13 +83,13 @@ class PhaseOneTest(BriefCLI, unittest.TestCase):
         self.select(["0,0","0,6","2,6","3,3","4,6","6,6","6,0"],
                     "--lanes","1","--photos","3")
         _, rows = self.result()
-        self.assertEqual([float(r["緯度"]) for r in rows],[1,3,5])
+        self.assertEqual([float(r["latitude"]) for r in rows],[1,3,5])
 
     def test_vendor_table_uses_readable_decimal_coordinates(self):
         self.select(["0,0","0,0.0012","0.0018,0.0012","0.0018,0"])
         _, rows = self.result()
-        self.assertEqual(rows[-1]["經度"],"0.0002")
-        self.assertEqual(rows[5]["緯度"],"0.0003")
+        self.assertEqual(rows[-1]["longitude"],"0.0002")
+        self.assertEqual(rows[5]["latitude"],"0.0003")
 
     def test_invalid_layout_does_not_create_area(self):
         self.run_tool("area","--name","x","--corner","1,1","--corner","1,2","--corner","2,1",

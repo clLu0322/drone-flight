@@ -1,11 +1,11 @@
 """Local map display and capture of the operator's search-area decision."""
-import csv
 import json
 from pathlib import Path
 
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.colors import LinearSegmentedColormap
+from mission_format import mission_feature, waypoint_rows
 from phase2_map import FieldGrid
 
 
@@ -30,7 +30,7 @@ def tk_root():
     try:
         return tk.Tk()
     except tk.TclError as e:
-        raise RuntimeError("無法開啟桌面視窗。可先用 prepare --no-window，回到桌面後再用 review。") from e
+        raise RuntimeError("A desktop display is unavailable. Run prepare --no-window and open the run with review on a desktop.") from e
 
 
 def choose_inputs():
@@ -38,11 +38,11 @@ def choose_inputs():
     root=tk_root()
     root.withdraw()
     try:
-        folder=filedialog.askdirectory(parent=root,title="選擇包含 000-area.geojson 與 phase1 的場次資料夾")
+        folder=filedialog.askdirectory(parent=root,title="Select the survey folder containing 000-area.geojson and phase1")
         if not folder:
             return None
-        manifest=filedialog.askopenfilename(parent=root,initialdir=folder,title="選擇實際拍攝紀錄 CSV",
-                                            filetypes=[("CSV","*.csv"),("所有檔案","*")])
+        manifest=filedialog.askopenfilename(parent=root,initialdir=folder,title="Select the capture log CSV",
+                                            filetypes=[("CSV","*.csv"),("All files","*")])
         return (Path(folder),Path(manifest)) if manifest else None
     finally:
         root.destroy()
@@ -55,15 +55,15 @@ class Review:
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
         self.root,self.run=root,run
         info=json.loads((run/"survey.json").read_text(encoding="utf-8"))
-        polygon=info["area"]
+        polygon=mission_feature(info["area"])
         self.grid=FieldGrid(polygon["geometry"]["coordinates"][0],info["cell_m"])
         with np.load(run/"grid.npz",allow_pickle=False) as data:
             self.figure,self.ax=map_figure(self.grid,data["cover"],data["counts"])
-        root.title("Phase 2 熱圖與搜索區域")
+        root.title("Phase 2 | Canopy map and search area")
         top=ttk.Frame(root,padding=(12,8))
         top.pack(fill="x")
-        ttk.Label(top,text=polygon["properties"]["實驗地區"],font=("TkDefaultFont",15,"bold")).pack(anchor="w")
-        ttk.Label(top,text="深綠表示樹冠覆蓋率高，黑點為照片直接觀測的網格。沿搜索區邊界依序點選角點。").pack(anchor="w")
+        ttk.Label(top,text=polygon["properties"]["site_name"],font=("TkDefaultFont",15,"bold")).pack(anchor="w")
+        ttk.Label(top,text="Dark green indicates higher canopy cover. Dots mark observed cells. Click around the search boundary in order.",wraplength=680,justify="left").pack(anchor="w")
         self.canvas=FigureCanvasTkAgg(self.figure,master=root)
         self.canvas.get_tk_widget().pack(fill="both",expand=True)
         self.toolbar=NavigationToolbar2Tk(self.canvas,root,pack_toolbar=False)
@@ -72,14 +72,14 @@ class Review:
         controls.pack(fill="x")
         self.lanes=tk.StringVar(value="3")
         self.stops=tk.StringVar(value="3")
-        for label,value in (("南北航帶數",self.lanes),("每段觀察點數",self.stops)):
+        for label,value in (("Transects",self.lanes),("Stops per segment",self.stops)):
             ttk.Label(controls,text=label).pack(side="left",padx=3)
             ttk.Entry(controls,textvariable=value,width=4).pack(side="left",padx=(0,8))
-        self.undo_button=ttk.Button(controls,text="撤回角點",command=self.undo)
+        self.undo_button=ttk.Button(controls,text="Undo corner",command=self.undo)
         self.undo_button.pack(side="left")
-        self.clear_button=ttk.Button(controls,text="重新圈選",command=self.clear)
+        self.clear_button=ttk.Button(controls,text="Clear selection",command=self.clear)
         self.clear_button.pack(side="left",padx=4)
-        self.confirm_button=ttk.Button(controls,text="確認搜索區域並產生航點",command=self.submit)
+        self.confirm_button=ttk.Button(controls,text="Confirm area and generate waypoints",command=self.submit)
         self.confirm_button.pack(side="right")
         self.message=tk.StringVar()
         ttk.Label(root,textvariable=self.message,wraplength=720,padding=(10,5)).pack(fill="x")
@@ -93,7 +93,7 @@ class Review:
         self.redraw()
         if self.locked:
             self.display_route()
-            self.message.set(f"已確認。航點表位於 {run/'confirmed'/'waypoints.csv'}")
+            self.message.set(f"Approved. Waypoint table: {run/'confirmed'/'waypoints.csv'}")
 
     def redraw(self):
         points=self.vertices+([self.vertices[0]] if len(self.vertices)>=3 else [])
@@ -104,16 +104,16 @@ class Review:
                                (self.clear_button,can_edit and self.vertices),
                                (self.confirm_button,can_edit and len(self.vertices)>=3)]:
             button.state(["!disabled" if enabled else "disabled"])
-        self.message.set(f"已選 {len(self.vertices)} 個角點。確認前可撤回或重畫。")
+        self.message.set(f"Corners selected: {len(self.vertices)}. Undo a corner or redraw before confirming.")
 
     def display_route(self):
         with (self.run/"confirmed"/"waypoints.csv").open(encoding="utf-8-sig",newline="") as stream:
-            rows = list(csv.DictReader(stream))
-        coords = [self.grid.forward.transform(float(row["經度"]),float(row["緯度"])) for row in rows]
+            rows = list(waypoint_rows(stream))
+        coords = [self.grid.forward.transform(float(row["longitude"]),float(row["latitude"])) for row in rows]
         x,y = zip(*coords)
         self.ax.plot(x,y,color="#224bb6",marker="o",markersize=4,linewidth=1.5,zorder=6)
         for row,xy in zip(rows,coords):
-            self.ax.annotate(row["航點"],xy,xytext=(3,4),textcoords="offset points",
+            self.ax.annotate(row["waypoint_id"],xy,xytext=(3,4),textcoords="offset points",
                              color="#173877",fontsize=8,zorder=7)
         self.canvas.draw_idle()
 
@@ -123,7 +123,7 @@ class Review:
             return
         p=(event.xdata,event.ydata)
         if not self.grid.field.covers(Point(*p)):
-            self.message.set("請點在實驗區邊界內。")
+            self.message.set("Click inside the study area.")
             return
         if not self.vertices or self.vertices[-1]!=p:
             self.vertices.append(p)
@@ -147,12 +147,12 @@ class Review:
             corners=[self.grid.inverse.transform(*p) for p in self.vertices]
             dest=confirm(self.run,corners,int(self.lanes.get()),int(self.stops.get()))
         except (ValueError,OSError) as e:
-            self.message.set(f"尚未確認：{e}")
+            self.message.set(f"Selection pending. {e}")
             return
         self.locked=True
         self.redraw()
         self.display_route()
-        self.message.set(f"已確認。航線與航點表已存到 {dest}")
+        self.message.set(f"Approved. Route and waypoint table saved to {dest}")
 
 
 def open_review(run):

@@ -49,9 +49,9 @@ class VendorBriefTest(BriefCLI, unittest.TestCase):
         self.assertEqual(second.read_bytes(), before)
         latest = self.read(self.maps()[2])
         self.assertEqual([f["geometry"]["type"] for f in latest], ["Polygon","Point","Point","LineString"])
-        self.assertEqual(latest[2]["properties"]["動作"], "朝中央拍攝")
+        self.assertEqual(latest[2]["properties"]["action"], "朝中央拍攝")
         self.assertEqual(latest[-1]["geometry"]["coordinates"], [[120.001,24.001],[120.003,24.002]])
-        self.assertEqual(self.read(second)[1]["properties"]["順序"], 1)
+        self.assertEqual(self.read(second)[1]["properties"]["sequence"], 1)
         self.assertIn("停留觀察", self.run_tool("show","1"))
         self.assertNotIn("朝中央拍攝", self.run_tool("show","1"))
 
@@ -80,7 +80,7 @@ class VendorBriefTest(BriefCLI, unittest.TestCase):
 
     def test_show_keeps_field_coordinate_precision(self):
         self.area()
-        self.run_tool("add","--at","24.12345678,120.12345678","--action","拍照")
+        self.run_tool("add","--at","24.12345678,120.12345678","--action","take_photo")
         self.assertIn("24.12345678, 120.12345678", self.run_tool("show"))
 
     def test_can_import_area_polygon(self):

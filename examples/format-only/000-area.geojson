@@ -4,7 +4,7 @@
     {
       "type": "Feature",
       "properties": {
-        "實驗地區": "格式示例（虛構座標）",
+        "site_name": "Example field (fictional coordinates)",
         "stroke": "#327364",
         "fill": "#86c9b8",
         "fill-opacity": 0.18

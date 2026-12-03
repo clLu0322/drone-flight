@@ -63,8 +63,8 @@ class Phase2Test(unittest.TestCase):
         out=self.app.confirm(run,selected,2,2)
         with (out/"waypoints.csv").open(encoding="utf-8-sig") as f:
             rows=list(csv.DictReader(f))
-        self.assertEqual([r["航點"] for r in rows],["P2-01","P2-02","P2-03","P2-04"])
-        self.assertTrue(all(r["動作"]=="搜索觀察" for r in rows))
+        self.assertEqual([r["waypoint_id"] for r in rows],["P2-01","P2-02","P2-03","P2-04"])
+        self.assertTrue(all(r["action"]=="search_observe" for r in rows))
         self.assertTrue((out/"route.geojson").is_file())
         self.assertTrue((out/"search-area.geojson").is_file())
         with self.assertRaises(ValueError):
@@ -115,6 +115,6 @@ class Phase2Test(unittest.TestCase):
         data["features"][0]["geometry"]["coordinates"]=[ring]
         (self.site/"000-area.geojson").write_text(json.dumps(data))
         run=self.prepare()
-        with self.assertRaisesRegex(ValueError,"完全在實驗區"):
+        with self.assertRaisesRegex(ValueError,"inside the study area"):
             self.app.confirm(run,[[120.0003,24.0018],[120.0017,24.0018],[120.001,24.0003]],2,2)
         self.assertFalse((run/"confirmed").exists())
