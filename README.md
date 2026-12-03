@@ -2,6 +2,8 @@
 
 This English desktop tool prepares two missions for a camera-equipped drone. Enter your own field and HOME, fly the **100 m mapping mission**, then use its canopy map to plan a **35 m search mission**. The operator reviews the proposed search regions before the software exports the second set of waypoints.
 
+[View the 25-page example with screenshots (PDF)](example.pdf)
+
 ![Two-flight survey workflow](docs/flight-workflow.png)
 
 ## Open the planner
