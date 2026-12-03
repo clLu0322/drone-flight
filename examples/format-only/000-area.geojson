@@ -4,7 +4,11 @@
     {
       "type": "Feature",
       "properties": {
-        "site_name": "Example field (fictional coordinates)",
+        "site_name": "Practice field",
+        "home": [
+          120.0026,
+          24.0009
+        ],
         "stroke": "#327364",
         "fill": "#86c9b8",
         "fill-opacity": 0.18
@@ -14,24 +18,24 @@
         "coordinates": [
           [
             [
-              0.0,
-              0.0
+              120.0,
+              24.0
             ],
             [
-              0.0012,
-              0.0
+              120.0049,
+              24.0
             ],
             [
-              0.0012,
-              0.0018
+              120.0049,
+              24.0045
             ],
             [
-              0.0,
-              0.0018
+              120.0,
+              24.0045
             ],
             [
-              0.0,
-              0.0
+              120.0,
+              24.0
             ]
           ]
         ]

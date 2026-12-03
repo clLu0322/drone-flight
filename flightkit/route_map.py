@@ -40,10 +40,16 @@ def write_map(path, collection, rows):
     stops = [position(r["longitude"], r["latitude"]) for r in rows]
     ET.SubElement(root,"polyline",points=" ".join(f"{x:.4f},{y:.4f}" for x,y in stops),
                   fill="none",stroke="#365eb7",**{"stroke-width":"2"})
+    continuous = rows[0].get("capture_mode") == "continuous"
     for row,(x,y) in zip(rows,stops):
-        color = "#b6591b" if row["action"] == "take_photo" else "#59656c"
+        if continuous and row["action"] == "home_return":
+            continue
+        color = "#b6591b" if row["transect"] else "#59656c"
         ET.SubElement(root,"circle",cx=f"{x:.4f}",cy=f"{y:.4f}",r="4.4",fill=color)
-        label(round(x+6,2),round(y-6,2),row["waypoint_id"],12)
-    label(28,574,"Orange: photo stop     Grey: transit     Blue: route in waypoint order",15)
+        name = "HOME" if row["action"] == "home_depart" else row["waypoint_id"]
+        label(round(x+6,2),round(y-6,2),name,12)
+    legend = ("Continuous nadir photos on all flight legs, including transfers · 6 m/s"
+              if continuous else "Orange: photo stop     Grey: transit     Blue: route in waypoint order")
+    label(28,574,legend,15)
     label(28,600,f"WGS84 bounds (latitude, longitude):   SW {south:.6f}, {west:.6f}    NE {north:.6f}, {east:.6f}",14)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)

@@ -27,19 +27,19 @@ def read_captures(path, planned):
     records, seen = [], set()
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        missing = set(FIELDS) - set(reader.fieldnames or ())
+        missing = set(FIELDS) - {"waypoint_id"} - set(reader.fieldnames or ())
         if missing:
             raise ValueError("Missing capture log columns: " + ", ".join(sorted(missing)))
         for line, row in enumerate(reader, 2):
             try:
                 if None in row:
                     raise ValueError("Unexpected extra CSV fields. Check for unquoted commas.")
-                values = [(row[k] or "").strip() for k in FIELDS]
+                values = [(row.get(k) or "").strip() for k in FIELDS]
                 photo, waypoint = values[:2]
                 if not photo and not any(values[2:]):
                     continue  # Blank rows in the template represent unflown captures.
-                if waypoint not in planned:
-                    raise ValueError(f"{waypoint} is not a Phase 1 photo stop for this survey")
+                if waypoint and waypoint not in planned:
+                    raise ValueError(f"{waypoint} is not a capture waypoint for this survey")
                 file = (Path(path).parent / photo).resolve()
                 if not photo or not file.is_file():
                     raise ValueError(f"Photo not found: {photo!r}")
@@ -62,22 +62,25 @@ def read_captures(path, planned):
     return records
 
 
-def photo_points(folder):
+def _capture_waypoints(folder):
     path = folder / "phase1" / "waypoints.csv"
     with path.open(encoding="utf-8-sig", newline="") as stream:
-        planned = [row["waypoint_id"] for row in waypoint_rows(stream) if row["action"] == "take_photo"]
+        rows = list(waypoint_rows(stream))
+    continuous = any(row.get("capture_mode") == "continuous" for row in rows)
+    planned = [row["waypoint_id"] for row in rows if continuous or row["action"] == "take_photo"]
     if not planned:
-        raise ValueError("This survey contains no Phase 1 photo stops.")
-    return planned
+        raise ValueError("This survey contains no Phase 1 capture waypoints.")
+    return planned, continuous
+
+
+def photo_points(folder):
+    return _capture_waypoints(folder)[0]
 
 
 def template(folder):
     path = folder / "captures.csv"
-    rows = []
-    for waypoint in photo_points(folder):
-        row = dict.fromkeys(FIELDS, "")
-        row["waypoint_id"] = waypoint
-        rows.append(row)
+    planned, continuous = _capture_waypoints(folder)
+    rows = [] if continuous else [dict(dict.fromkeys(FIELDS, ""), waypoint_id=wp) for wp in planned]
     try:
         with path.open("x", encoding="utf-8-sig", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=FIELDS)

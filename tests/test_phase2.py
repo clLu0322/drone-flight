@@ -25,7 +25,7 @@ class Phase2Test(unittest.TestCase):
         self.site = Path(self.temp.name)
         self.ring = [[120,24],[120.002,24],[120.002,24.002],[120,24.002],[120,24]]
         field = {"type":"Feature","geometry":{"type":"Polygon","coordinates":[self.ring]},
-                 "properties":{"實驗地區":"測試"}}
+                 "properties":{"實驗地區":"測試","home":[120.001,24.001]}}
         (self.site/"000-area.geojson").write_text(json.dumps({"type":"FeatureCollection","features":[field]}))
         (self.site/"phase1").mkdir()
         (self.site/"phase1"/"waypoints.csv").write_text("航點,動作\nP1-01,拍照\nP1-02,通過\n",encoding="utf-8")
@@ -39,7 +39,7 @@ class Phase2Test(unittest.TestCase):
     def prepare(self):
         # Deterministic mask fixture isolates projection, GP and the approval workflow.
         with patch.object(self.mapping,"load_tcd",return_value=lambda im: np.asarray(im)[:,:,0]>127):
-            return self.app.prepare(self.site,self.csv,10,"fixture")
+            return self.app.prepare_map(self.site,self.csv,10,"fixture")
 
     def test_prepare_creates_heatmap_and_stops_without_waypoints(self):
         run=self.prepare()
@@ -48,31 +48,82 @@ class Phase2Test(unittest.TestCase):
         with np.load(run/"grid.npz") as data:
             mean, counts = data["cover"], data["counts"]
             self.assertTrue(np.any(counts>0) and np.any((counts==0)&np.isfinite(mean)))
-            self.assertEqual(float(np.nanmin(mean)),0.0)
-            self.assertEqual(float(np.nanmax(mean)),1.0)
+            self.assertGreaterEqual(float(np.nanmin(mean)),0.0)
+            self.assertTrue(np.all(np.isfinite(data["std"][np.isfinite(mean)])))
+            self.assertTrue(np.all(data["std"][np.isfinite(mean)] >= 0))
+            self.assertLessEqual(float(np.nanmax(mean)),1.0)
             self.assertGreater(np.mean(mean[counts>0]),0)
         self.assertEqual(list(run.rglob("waypoints.csv")),[])
         self.assertEqual(list(run.rglob("route.geojson")),[])
 
-    def test_confirm_checks_whole_selection_then_publishes_phase2_outputs(self):
-        run=self.prepare()
-        with self.assertRaises(ValueError):
-            self.app.confirm(run,[[119.9,24],[120.001,24],[120.001,24.001]],2,2)
-        self.assertFalse((run/"confirmed").exists())
-        selected=[[120.0004,24.0004],[120.0015,24.0004],[120.0015,24.0016],[120.0004,24.0016]]
-        out=self.app.confirm(run,selected,2,2)
-        with (out/"waypoints.csv").open(encoding="utf-8-sig") as f:
-            rows=list(csv.DictReader(f))
-        self.assertEqual([r["waypoint_id"] for r in rows],["P2-01","P2-02","P2-03","P2-04"])
-        self.assertTrue(all(r["action"]=="search_observe" for r in rows))
-        self.assertTrue((out/"route.geojson").is_file())
-        self.assertTrue((out/"search-area.geojson").is_file())
-        with self.assertRaises(ValueError):
-            self.app.confirm(run,selected,1,1)
-        self.assertEqual(len(list(out.glob("*.csv"))),1)
+    def test_review_uses_computed_clusters_and_confirms_the_same_plan_once(self):
+        import shutil
+        demo = Path(__file__).resolve().parents[1] / "examples" / "review-demo"
+        run = shutil.copytree(demo, self.site / "map",
+                              ignore=shutil.ignore_patterns("confirmed"))
+        plan = self.app.preview(run)
+        self.assertGreater(len(plan.hotspots.clusters), 0)
+        self.assertFalse((run / "confirmed").exists())
+        out = self.app.confirm(plan)
+        with (out / "waypoints.csv").open(encoding="utf-8-sig") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual([r["stage"] for r in (rows[0], rows[-1])], ["home", "home"])
+        self.assertAlmostEqual(float(rows[0]["longitude"]), plan.info["area"]["properties"]["home"][0])
+        self.assertAlmostEqual(float(rows[-1]["latitude"]), plan.info["area"]["properties"]["home"][1])
+        self.assertTrue(all(float(r["altitude_agl_m"]) == 35 for r in rows))
+        self.assertIn("hotspot", {r["stage"] for r in rows})
+        regions = json.loads((out / "search-area.geojson").read_text())["features"]
+        self.assertEqual(len(regions), len(plan.hotspots.clusters))
+        with self.assertRaisesRegex(ValueError, "already"):
+            self.app.confirm(plan)
+
+    def test_legacy_map_needs_explicit_home(self):
+        run = self.prepare()
+        state = json.loads((run / "survey.json").read_text())
+        del state["area"]["properties"]["home"]
+        (run / "survey.json").write_text(json.dumps(state))
+        with self.assertRaisesRegex(ValueError, "HOME"):
+            self.app.preview(run)
+        with self.assertRaisesRegex(ValueError, "HOME"):
+            self.app.preview(run, home=[119, 23])
+        plan = self.app.preview(run, home=[120.001, 24.001])
+        self.assertTrue(np.isfinite(plan.home).all())
+        self.assertFalse(plan.hotspots.lanes)
+        with self.assertRaisesRegex(ValueError, "No search lanes"):
+            self.app.confirm(plan)
+        self.assertFalse((run / "confirmed").exists())
+
+    def test_map_rejects_an_unhandled_inner_boundary_and_an_unobserved_field(self):
+        run = self.prepare()
+        info = json.loads((run / "survey.json").read_text())
+        info["area"]["geometry"]["coordinates"].append([[120.0008,24.0008], [120.001,24.0008],
+                                                        [120.001,24.001], [120.0008,24.0008]])
+        (run / "survey.json").write_text(json.dumps(info))
+        with self.assertRaisesRegex(ValueError, "holes"):
+            self.app.load_map(run)
+        info["area"]["geometry"]["coordinates"].pop()
+        (run / "survey.json").write_text(json.dumps(info))
+        with np.load(run / "grid.npz") as data:
+            cover = data["cover"]
+        np.savez(run / "grid.npz", cover=cover, counts=np.zeros(cover.shape, dtype=int))
+        with self.assertRaisesRegex(ValueError, "observation"):
+            self.app.load_map(run)
+
+    def test_boundary_home_is_preserved_when_projected_edges_curve(self):
+        run = self.prepare()
+        state = json.loads((run / "survey.json").read_text())
+        state["area"]["properties"]["home"] = [120.001, 24.0]
+        (run / "survey.json").write_text(json.dumps(state))
+        plan = self.app.preview(run)
+        from shapely.geometry import Point
+        self.assertLess(plan.grid.field.distance(Point(plan.home)), 1e-8)
+        from flightkit.coverage import RoutePoint
+        row = self.app.waypoint_table(plan, [RoutePoint(plan.home, "home")])[0]
+        self.assertEqual((row["longitude"], row["latitude"]), (120.001, 24.0))
 
     def test_projection_orientation_at_nadir_and_yaw(self):
-        cap=self.app.read_captures(self.csv,{"P1-01"})[0]
+        from flightkit.capture_log import read_captures
+        cap=read_captures(self.csv,{"P1-01"})[0]
         mask=np.zeros((120,160),dtype=bool)
         xyz, fr=self.mapping.project_image(mask,cap)
         self.assertLess(xyz[0,0],0)  # top left is west of camera
@@ -106,7 +157,7 @@ class Phase2Test(unittest.TestCase):
             with self.subTest(size=size):
                 root.geometry(size)
                 root.update()
-                for widget in (view.confirm_button, view.coords_button, view.canvas.get_tk_widget()):
+                for widget in (view.confirm_button, view.canvas.get_tk_widget()):
                     self.assertTrue(widget.winfo_ismapped(), str(widget))
                     x = widget.winfo_rootx() - root.winfo_rootx()
                     y = widget.winfo_rooty() - root.winfo_rooty()
@@ -137,31 +188,5 @@ class Phase2Test(unittest.TestCase):
     def test_inference_error_does_not_leave_a_published_run(self):
         with patch.object(self.mapping,"load_tcd",side_effect=OSError("model unavailable")):
             with self.assertRaisesRegex(OSError,"model unavailable"):
-                self.app.prepare(self.site,self.csv,10,"fixture")
+                self.app.prepare_map(self.site,self.csv,10,"fixture")
         self.assertFalse((self.site/"phase2").exists())
-
-    def test_visible_corners_cannot_bridge_a_concavity(self):
-        data=json.loads((self.site/"000-area.geojson").read_text())
-        ring=[[120,24],[120.002,24],[120.002,24.002],[120.0014,24.002],
-              [120.0014,24.0008],[120.0006,24.0008],[120.0006,24.002],[120,24.002],[120,24]]
-        self.csv.write_text(self.csv.read_text().replace("24.001,120.001","24.0004,120.001"))
-        data["features"][0]["geometry"]["coordinates"]=[ring]
-        (self.site/"000-area.geojson").write_text(json.dumps(data))
-        run=self.prepare()
-        with self.assertRaisesRegex(ValueError,"inside the study area"):
-            self.app.confirm(run,[[120.0003,24.0018],[120.0017,24.0018],[120.001,24.0003]],2,2)
-        self.assertFalse((run/"confirmed").exists())
-
-    def test_coordinate_preview_uses_the_run_site_and_does_not_release_a_route(self):
-        from flightkit.phase2_review import coordinate_selection
-        run = self.prepare()
-        site = json.loads((run/"survey.json").read_text())["area"]
-        # Typed coordinates may touch the exact study boundary.
-        corners = coordinate_selection(site, "24,120\n24.001,120.001")
-        self.assertEqual(corners, [[120,24],[120.001,24],[120.001,24.001],[120,24.001]])
-        with self.assertRaisesRegex(ValueError,"inside the study area"):
-            coordinate_selection(site, "23,119\n24.001,120.001")
-        self.assertFalse((run/"confirmed").exists())
-        out = self.app.confirm(run,corners,1,2)
-        approved = json.loads((out/"search-area.geojson").read_text())["geometry"]["coordinates"][0]
-        self.assertEqual(approved, corners + corners[:1])

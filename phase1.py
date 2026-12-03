@@ -14,6 +14,7 @@ import tempfile
 
 from flightkit import transects
 from flightkit.capture_log import template
+from flightkit.mapping import DEFAULT_MODEL
 from flightkit.mission_format import mission_feature
 from flightkit.transects import feature
 
@@ -210,14 +211,28 @@ def setup_area(args, existing):
         ring = input_boundary([parse_location(text) for text in args.corner])
     else:
         ring = prompt_boundary()
-    collection, rows = survey_plan(name, ring, args.lanes, args.photos)
-    save_survey(args.folder, collection, rows)
+    home = parse_location(args.home if args.home is not None else input("HOME latitude, longitude: "))
+    check_home(ring, home)
+    print(f"{name} · WGS84 boundary (latitude, longitude)")
+    for lon, lat in ring[:-1]:
+        print(f"  {lat}, {lon}")
+    print(f"HOME: {home[1]}, {home[0]}")
+    if not args.confirm and input("Confirm this field and HOME and issue the route? [yes/no] ").strip().lower() != "yes":
+        raise ValueError("Field and HOME confirmation is required to issue a route.")
+    save_survey(args.folder, *survey_plan(name, ring, home))
 
 
-def survey_plan(name, ring, lanes=3, photos=3):
+def check_home(ring, home):
+    if max(p[0] for p in ring) - min(p[0] for p in ring) >= 180:
+        raise ValueError("Use a local field on one side of the antimeridian.")
+    if not transects.in_field(home, list(zip(ring, ring[1:]))):
+        raise ValueError("HOME must lie inside or on the field perimeter.")
+
+
+def survey_plan(name, ring, home):
     polygon = feature("Polygon", [ring],
-                      {"site_name": name, "stroke": "#327364", "fill": "#86c9b8", "fill-opacity": 0.18})
-    return transects.plan(polygon, lanes, photos)
+                      {"site_name": name, "home": home, "stroke": "#327364", "fill": "#86c9b8", "fill-opacity": 0.18})
+    return transects.sparse_plan(polygon)
 
 
 def save_survey(folder, collection, rows, announce=True):
@@ -268,15 +283,25 @@ def main():
     area.add_argument("--height-m", type=float, help="north-south height for --center, in metres")
     bounds.add_argument("--polygon", type=Path, help="import a WGS84 GeoJSON boundary")
     survey = sub.add_parser("phase1", help="generate a Phase 1 route and camera instructions for an existing area")
-    for command in (area, survey):
-        command.add_argument("--lanes", type=int, default=3, help="number of north-south transects (default 3)")
-        command.add_argument("--photos", type=int, default=3, help="photo stops per continuous transect segment (default 3)")
+    area.add_argument("--home", help="WGS84 latitude,longitude of the takeoff and return point")
+    area.add_argument("--confirm", action="store_true", help="confirm the supplied field and HOME and issue the route")
+    survey.add_argument("--lanes", type=int, help=argparse.SUPPRESS)
+    survey.add_argument("--photos", type=int, help=argparse.SUPPRESS)
+    mapping = sub.add_parser("map", help="build the canopy-density map from actual Phase 1 captures")
+    mapping.add_argument("--captures", type=Path, help="completed capture log (default: survey folder/captures.csv)")
+    mapping.add_argument("--cell-m", type=float, default=10, help="grid cell size in metres")
+    mapping.add_argument("--model", default=DEFAULT_MODEL, help="canopy segmentation model or local model directory")
     add = sub.add_parser("add", help="add a manual waypoint")
     add.add_argument("--at", help="latitude,longitude")
     add.add_argument("--action", help="action on arrival")
     show = sub.add_parser("show", help="show Phase 1 or a numbered manual step")
     show.add_argument("step", nargs="?", help="phase1 or a manual step number")
-    args = parser.parse_args()
+    # argparse otherwise mistakes a negative latitude followed by a comma for a flag.
+    argv = list(sys.argv[1:])
+    for i in reversed(range(len(argv) - 1)):
+        if argv[i] in {"--home", "--corner", "--at", "--center"} and re.match(r"^-\d", argv[i+1]):
+            argv[i:i+2] = [argv[i] + "=" + argv[i+1]]
+    args = parser.parse_args(argv)
     default_folder = Path(__file__).resolve().parent / "briefings"
     if args.command and (args.gui or args.cli):
         parser.error("Use --gui or --cli without a subcommand.")
@@ -298,17 +323,27 @@ def main():
         return setup_area(args, sequence)
     if not sequence:
         raise ValueError("Run the area command to select a study area first.")
+    if args.command == "map":
+        from flightkit.mapping import prepare_map
+        output = prepare_map(args.folder, args.captures or args.folder / "captures.csv", args.cell_m, args.model)
+        print(output)
+        return output
     if args.command == "phase1":
         polygon = read_step(sequence[0], 0)[0]
         saved_table = args.folder / "phase1" / "waypoints.csv"
-        include_altitude = True
-        if saved_table.is_file():
-            with saved_table.open(encoding="utf-8-sig", newline="") as stream:
-                include_altitude = "altitude_agl_m" in (csv.DictReader(stream).fieldnames or [])
-            if not include_altitude:
-                print("This archived plan has no recorded flight height. Export a new survey for the 100 m AGL brief.")
-        return transects.save(args.folder, *transects.plan(
-            polygon, args.lanes, args.photos, include_altitude=include_altitude))
+        if "home" in polygon["properties"]:
+            if args.lanes is not None or args.photos is not None:
+                raise ValueError("This survey uses footprint-based spacing and continuous photos on all legs.")
+            return transects.save(args.folder, *transects.sparse_plan(polygon))
+        if not saved_table.is_file():
+            raise ValueError("This archived field has no confirmed HOME. Import its perimeter into a new survey with area --polygon and --home.")
+        with saved_table.open(encoding="utf-8-sig", newline="") as stream:
+            include_altitude = "altitude_agl_m" in (csv.DictReader(stream).fieldnames or [])
+        if not include_altitude:
+            print("This archived plan has no recorded flight height. Export a new survey for the 100 m AGL brief.")
+        lanes = 3 if args.lanes is None else args.lanes
+        photos = 3 if args.photos is None else args.photos
+        return transects.save(args.folder, *transects.plan(polygon, lanes, photos, include_altitude=include_altitude))
     if args.command == "add":
         return add_waypoint(args, sequence)
     if args.step == "phase1" or (args.step is None and len(sequence) == 1
@@ -329,7 +364,7 @@ def main():
 def cli():
     try:
         main()
-    except (OSError, ValueError, KeyError, EOFError, KeyboardInterrupt) as exc:
+    except (OSError, ValueError, RuntimeError, ImportError, KeyError, EOFError, KeyboardInterrupt) as exc:
         print(f"Operation stopped: {exc or 'input ended'}", file=sys.stderr)
         sys.exit(1)
 

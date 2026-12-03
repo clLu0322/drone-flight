@@ -4,7 +4,11 @@
     {
       "type": "Feature",
       "properties": {
-        "site_name": "Example field (fictional coordinates)",
+        "site_name": "Practice field",
+        "home": [
+          120.0026,
+          24.0009
+        ],
         "stroke": "#327364",
         "fill": "#86c9b8",
         "fill-opacity": 0.18
@@ -14,24 +18,24 @@
         "coordinates": [
           [
             [
-              0.0,
-              0.0
+              120.0,
+              24.0
             ],
             [
-              0.0012,
-              0.0
+              120.0049,
+              24.0
             ],
             [
-              0.0012,
-              0.0018
+              120.0049,
+              24.0045
             ],
             [
-              0.0,
-              0.0018
+              120.0,
+              24.0045
             ],
             [
-              0.0,
-              0.0
+              120.0,
+              24.0
             ]
           ]
         ]
@@ -42,21 +46,21 @@
       "properties": {
         "sequence": 1,
         "waypoint_id": "P1-01",
-        "latitude": 0.0003,
-        "longitude": 0.001,
-        "transect": 1,
-        "action": "take_photo",
+        "latitude": 24.0009,
+        "longitude": 120.0026,
+        "transect": "",
+        "action": "home_depart",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.001,
-          0.0003
+          120.0026,
+          24.0009
         ]
       }
     },
@@ -65,21 +69,21 @@
       "properties": {
         "sequence": 2,
         "waypoint_id": "P1-02",
-        "latitude": 0.0009,
-        "longitude": 0.001,
+        "latitude": 24.000693865876638,
+        "longitude": 120.00408573183338,
         "transect": 1,
-        "action": "take_photo",
+        "action": "transect_start",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.001,
-          0.0009
+          120.00408573183338,
+          24.000693865876638
         ]
       }
     },
@@ -88,21 +92,21 @@
       "properties": {
         "sequence": 3,
         "waypoint_id": "P1-03",
-        "latitude": 0.0015,
-        "longitude": 0.001,
+        "latitude": 24.003806134123362,
+        "longitude": 120.00408573183338,
         "transect": 1,
-        "action": "take_photo",
+        "action": "transect_end",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.001,
-          0.0015
+          120.00408573183338,
+          24.003806134123362
         ]
       }
     },
@@ -111,21 +115,21 @@
       "properties": {
         "sequence": 4,
         "waypoint_id": "P1-04",
-        "latitude": 0.0015,
-        "longitude": 0.0006,
+        "latitude": 24.003806134123362,
+        "longitude": 120.00245000000001,
         "transect": 2,
-        "action": "take_photo",
+        "action": "transect_start",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0006,
-          0.0015
+          120.00245000000001,
+          24.003806134123362
         ]
       }
     },
@@ -134,21 +138,21 @@
       "properties": {
         "sequence": 5,
         "waypoint_id": "P1-05",
-        "latitude": 0.0009,
-        "longitude": 0.0006,
+        "latitude": 24.000693865876638,
+        "longitude": 120.00245000000001,
         "transect": 2,
-        "action": "take_photo",
+        "action": "transect_end",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0006,
-          0.0009
+          120.00245000000001,
+          24.000693865876638
         ]
       }
     },
@@ -157,21 +161,21 @@
       "properties": {
         "sequence": 6,
         "waypoint_id": "P1-06",
-        "latitude": 0.0003,
-        "longitude": 0.0006,
-        "transect": 2,
-        "action": "take_photo",
+        "latitude": 24.000693865876638,
+        "longitude": 120.00081426816662,
+        "transect": 3,
+        "action": "transect_start",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0006,
-          0.0003
+          120.00081426816662,
+          24.000693865876638
         ]
       }
     },
@@ -180,21 +184,21 @@
       "properties": {
         "sequence": 7,
         "waypoint_id": "P1-07",
-        "latitude": 0.0003,
-        "longitude": 0.0002,
+        "latitude": 24.003806134123362,
+        "longitude": 120.00081426816662,
         "transect": 3,
-        "action": "take_photo",
+        "action": "transect_end",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0002,
-          0.0003
+          120.00081426816662,
+          24.003806134123362
         ]
       }
     },
@@ -203,44 +207,21 @@
       "properties": {
         "sequence": 8,
         "waypoint_id": "P1-08",
-        "latitude": 0.0009,
-        "longitude": 0.0002,
-        "transect": 3,
-        "action": "take_photo",
+        "latitude": 24.0009,
+        "longitude": 120.0026,
+        "transect": "",
+        "action": "home_return",
         "camera": "nadir",
-        "photo_count": 1,
+        "capture_mode": "continuous",
         "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
+        "speed_m_s": 6,
+        "hfov_deg": 70.5
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0002,
-          0.0009
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "sequence": 9,
-        "waypoint_id": "P1-09",
-        "latitude": 0.0015,
-        "longitude": 0.0002,
-        "transect": 3,
-        "action": "take_photo",
-        "camera": "nadir",
-        "photo_count": 1,
-        "altitude_agl_m": 100,
-        "marker-color": "#b2570c",
-        "marker-symbol": "camera"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0002,
-          0.0015
+          120.0026,
+          24.0009
         ]
       }
     },
@@ -255,40 +236,36 @@
         "type": "LineString",
         "coordinates": [
           [
-            0.001,
-            0.0003
+            120.0026,
+            24.0009
           ],
           [
-            0.001,
-            0.0009
+            120.00408573183338,
+            24.000693865876638
           ],
           [
-            0.001,
-            0.0015
+            120.00408573183338,
+            24.003806134123362
           ],
           [
-            0.0006,
-            0.0015
+            120.00245000000001,
+            24.003806134123362
           ],
           [
-            0.0006,
-            0.0009
+            120.00245000000001,
+            24.000693865876638
           ],
           [
-            0.0006,
-            0.0003
+            120.00081426816662,
+            24.000693865876638
           ],
           [
-            0.0002,
-            0.0003
+            120.00081426816662,
+            24.003806134123362
           ],
           [
-            0.0002,
-            0.0009
-          ],
-          [
-            0.0002,
-            0.0015
+            120.0026,
+            24.0009
           ]
         ]
       }

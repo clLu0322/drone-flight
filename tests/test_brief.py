@@ -27,7 +27,7 @@ class BriefCLI:
 class VendorBriefTest(BriefCLI, unittest.TestCase):
     def area(self):
         self.run_tool("area", "--name", "測試區", "--corner", "24,120",
-                      "--corner", "24,120.01", "--corner", "24.01,120")
+                      "--corner", "24,120.01", "--corner", "24.01,120", "--home", "24,120", "--confirm")
 
     def maps(self):
         return sorted(self.folder.glob("*.geojson"))
@@ -74,7 +74,7 @@ class VendorBriefTest(BriefCLI, unittest.TestCase):
         self.assertEqual(len(self.maps()),1)
 
     def test_interactive_data_entry_and_negative_longitude(self):
-        self.run_tool("area", data="測試區\n-10,-30\n-10,-29\n-9,-30\n\n")
+        self.run_tool("area", data="測試區\n-10,-30\n-10,-29.996\n-9.996,-30\n\n-10,-30\nyes\n")
         self.run_tool("add", data="-9.8,-29.7\n記錄地面\n")
         self.assertIn("記錄地面",self.run_tool("show"))
 
@@ -85,9 +85,9 @@ class VendorBriefTest(BriefCLI, unittest.TestCase):
 
     def test_can_import_area_polygon(self):
         f = self.folder/"boundary.json"
-        f.write_text(json.dumps({"type":"Polygon","coordinates":[[[120,24],[121,24],[120,25],[120,24]]]}))
-        self.run_tool("area","--name","測試區","--polygon",str(f))
-        self.assertEqual(self.read(self.maps()[0])[0]["geometry"]["coordinates"][0][1], [121,24])
+        f.write_text(json.dumps({"type":"Polygon","coordinates":[[[120,24],[120.005,24],[120,24.005],[120,24]]]}))
+        self.run_tool("area","--name","測試區","--polygon",str(f),"--home","24,120","--confirm")
+        self.assertEqual(self.read(self.maps()[0])[0]["geometry"]["coordinates"][0][1], [120.005,24])
 
 
 if __name__ == "__main__":

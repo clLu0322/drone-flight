@@ -1,89 +1,46 @@
 {
+  "format_version": 2,
   "area": {
     "type": "Feature",
     "properties": {
-      "site_name": "Simulated survey (fictional coordinates)",
-      "stroke": "#327364",
-      "fill": "#86c9b8",
-      "fill-opacity": 0.18
+      "site_name": "Practice field \u00b7 synthetic canopy",
+      "home": [
+        0.0,
+        -0.0013565542155730276
+      ]
     },
     "geometry": {
       "type": "Polygon",
       "coordinates": [
         [
           [
-            -0.002245788210448862,
-            -0.0008139325291349738
+            -0.002245788211456666,
+            -0.0022609236920313382
           ],
           [
-            0.001976293625194999,
-            -0.0008139325291823101
+            0.002245788211456666,
+            -0.0022609236920313382
           ],
           [
-            0.001976293627417058,
-            0.003436604012064023
+            0.002245788211456666,
+            0.0022609236920313382
           ],
           [
-            -0.0022457882129739287,
-            0.003436604011864162
+            -0.002245788211456666,
+            0.0022609236920313382
           ],
           [
-            -0.002245788210448862,
-            -0.0008139325291349738
+            -0.002245788211456666,
+            -0.0022609236920313382
           ]
         ]
       ]
     }
   },
   "cell_m": 10,
-  "model": "restor/tcd-segformer-mit-b2",
-  "photos": [
-    {
-      "photo": "frame_0003.png",
-      "waypoint_id": "P1-01",
-      "observations": 185
-    },
-    {
-      "photo": "frame_0006.png",
-      "waypoint_id": "P1-02",
-      "observations": 192
-    },
-    {
-      "photo": "frame_0009.png",
-      "waypoint_id": "P1-03",
-      "observations": 192
-    },
-    {
-      "photo": "frame_0012.png",
-      "waypoint_id": "P1-04",
-      "observations": 174
-    },
-    {
-      "photo": "frame_0015.png",
-      "waypoint_id": "P1-05",
-      "observations": 192
-    },
-    {
-      "photo": "frame_0018.png",
-      "waypoint_id": "P1-06",
-      "observations": 192
-    },
-    {
-      "photo": "frame_0021.png",
-      "waypoint_id": "P1-07",
-      "observations": 188
-    },
-    {
-      "photo": "frame_0024.png",
-      "waypoint_id": "P1-08",
-      "observations": 180
-    },
-    {
-      "photo": "frame_0027.png",
-      "waypoint_id": "P1-09",
-      "observations": 192
-    }
-  ],
-  "observed_cells": 1390,
-  "field_cells": 2304
+  "source": "Synthetic canopy for offline route review. Fictional WGS84 location.",
+  "photos": [],
+  "observed_cells": 0,
+  "field_cells": 2500,
+  "source_kind": "synthetic"
 }

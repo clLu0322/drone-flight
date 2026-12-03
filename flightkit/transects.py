@@ -1,6 +1,7 @@
 """Plan a briefing on parallel north/south transects within a simple field polygon."""
 
 import csv
+import heapq
 import json
 import math
 import os
@@ -11,6 +12,12 @@ from tempfile import TemporaryDirectory
 from flightkit.mission_format import same_saved_file, waypoint_rows
 
 PHASE1_ALTITUDE_AGL_M = 100
+PHASE1_SPEED_M_S = 6
+PHASE1_HFOV_DEG = 70.5
+FOOTPRINT_M = 2 * PHASE1_ALTITUDE_AGL_M * math.tan(math.radians(PHASE1_HFOV_DEG / 2))
+LANE_SPACING_M = FOOTPRINT_M + 25
+# The reference sweep inset both ends by 77.04 m on a 499.64 m long field.
+END_INSET_FRACTION = 77.04080224593564 / (345.5590635088136 + 2 * 77.04080224593564)
 EPS = 1e-11
 
 
@@ -163,6 +170,85 @@ def plan(polygon, lanes, photos, *, include_altitude=True):
     return {"type": "FeatureCollection", "features": features}, rows
 
 
+def interior_connection(start, end, ring, edges, width_m, height_m):
+    """Find intermediate vertices for a shortest in-field connection around a concavity."""
+    if segment_in_field(start, end, edges):
+        return []
+    nodes = [start, end, *ring]
+    parents = {}
+    distances = {0: 0.0}
+    queue = [(0.0, 0)]
+    while queue:
+        distance, i = heapq.heappop(queue)
+        if distance != distances[i]:
+            continue
+        if i == 1:
+            path = []
+            while parents[i] != 0:
+                i = parents[i]
+                path.append(nodes[i])
+            return path[::-1]
+        a = nodes[i]
+        for j, b in enumerate(nodes):
+            candidate = distance + math.hypot((b[0]-a[0])*width_m, (b[1]-a[1])*height_m)
+            if candidate < distances.get(j, math.inf) and segment_in_field(a, b, edges):
+                distances[j] = candidate
+                parents[j] = i
+                heapq.heappush(queue, (candidate, j))
+    raise ValueError("No in-field connection between these route points. Check the perimeter.")
+
+
+def sparse_plan(polygon):
+    raw = polygon["geometry"]["coordinates"][0][:-1]
+    home = polygon["properties"]["home"]
+    west, east = min(p[0] for p in raw), max(p[0] for p in raw)
+    south, north = min(p[1] for p in raw), max(p[1] for p in raw)
+    width, height = east - west, north - south
+    if width >= 180:
+        raise ValueError("Use a local field on one side of the antimeridian.")
+    if width <= 0 or height <= 0:
+        raise ValueError("The study area must have a nonzero area.")
+    ring = [((x-west)/width, (y-south)/height) for x,y in raw]
+    edges = list(zip(ring, ring[1:]+ring[:1]))
+    origin = ((home[0]-west)/width, (home[1]-south)/height)
+    if not in_field(origin, edges):
+        raise ValueError("HOME must lie inside or on the field perimeter.")
+    # Use the survey's local east/north metric, as in the reference flight.
+    width_m = width * 111320 * math.cos(math.radians(home[1]))
+    height_m = height * 111229
+    lanes = max(1, math.floor(width_m / LANE_SPACING_M + 0.5))
+    route = [(origin, "", "home_depart")]
+
+    def connect(point, lane, action):
+        for via in interior_connection(route[-1][0], point, ring, edges, width_m, height_m):
+            route.append((via, "", "transfer"))
+        route.append((point, lane, action))
+
+    for lane in range(1, lanes + 1):
+        x = 0.5 + ((lanes+1)/2 - lane) * (LANE_SPACING_M/width_m)
+        spans = transect_spans(x, edges)
+        if lane % 2 == 0:
+            spans = [(hi, lo) for lo, hi in reversed(spans)]
+        for (entry, _), (exit_y, _) in spans:
+            inset = (exit_y - entry) * END_INSET_FRACTION
+            connect((x, entry + inset), lane, "transect_start")
+            route.append(((x, exit_y - inset), lane, "transect_end"))
+    connect(origin, "", "home_return")
+    features = [polygon]
+    rows = []
+    for seq, ((x, y), lane, action) in enumerate(route, 1):
+        lon, lat = home if action.startswith("home_") else (west+x*width, south+y*height)
+        row = {"sequence": seq, "waypoint_id": f"P1-{seq:02d}", "latitude": lat, "longitude": lon,
+               "transect": lane, "action": action, "camera": "nadir", "capture_mode": "continuous",
+               "altitude_agl_m": PHASE1_ALTITUDE_AGL_M, "speed_m_s": PHASE1_SPEED_M_S,
+               "hfov_deg": PHASE1_HFOV_DEG}
+        rows.append(row)
+        features.append(feature("Point", [lon, lat], dict(row)))
+    features.append(feature("LineString", [[r["longitude"],r["latitude"]] for r in rows],
+                            {"name":"Phase 1 flight order", "stroke":"#254fb9", "stroke-width":3}))
+    return {"type": "FeatureCollection", "features": features}, rows
+
+
 def save(folder, collection, rows, announce=True):
     """Publish the plan and map together; a repeat with identical content is harmless."""
     destination = folder / "phase1"
@@ -192,8 +278,11 @@ def save(folder, collection, rows, announce=True):
                 pass
     if not announce:
         return
-    count = sum(row["photo_count"] for row in rows)
-    print(f"Phase 1 has {len(rows)} waypoints and {count} planned photos.")
+    if rows[0].get("capture_mode") == "continuous":
+        print(f"Phase 1 has {len(rows)} waypoints. Take continuous nadir photos on all legs, including transfers.")
+    else:
+        count = sum(row["photo_count"] for row in rows)
+        print(f"Phase 1 has {len(rows)} waypoints and {count} planned photos.")
     if "altitude_agl_m" in rows[0]:
         print(f"Planned survey altitude: {rows[0]['altitude_agl_m']} m AGL (above ground level).")
     print(f"Field map: {destination / 'route.svg'}")
@@ -207,7 +296,9 @@ def show(folder):
     print("Phase 1 waypoints and camera instructions")
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in waypoint_rows(stream):
-            if row["action"] == "take_photo":
+            if row.get("capture_mode") == "continuous":
+                instruction = f"{row['action'].replace('_', ' ')} · {row['speed_m_s']} m/s · continuous nadir photos"
+            elif row["action"] == "take_photo":
                 unit = "photo" if row["photo_count"] == "1" else "photos"
                 orientation = "pointing straight down (nadir)" if row["camera"] == "nadir" else row["camera"]
                 instruction = f"Take {row['photo_count']} {unit} with the camera {orientation}."

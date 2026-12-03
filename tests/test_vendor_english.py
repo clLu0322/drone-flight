@@ -20,26 +20,29 @@ class VendorLanguageTest(BriefCLI, unittest.TestCase):
         self.assertEqual(features[1]["properties"]["action"],"現場備註")
 
     def test_phase1_cli_and_waypoints_are_english(self):
-        output = self.run_tool("area",data="Vendor field\n0,0\n0,1\n1,0\n\n")
+        output = self.run_tool("area",data="Vendor field\n0,0\n0,0.0045\n0.0045,0\n\n0.0005,0.0005\nyes\n")
         self.assertIn("Site name",output)
         with (self.folder/"phase1"/"waypoints.csv").open(encoding="utf-8-sig") as f:
             table=csv.DictReader(f)
-            self.assertEqual(table.fieldnames,["sequence","waypoint_id","latitude","longitude","transect","action","camera","photo_count","altitude_agl_m"])
+            self.assertEqual(table.fieldnames,["sequence","waypoint_id","latitude","longitude","transect","action","camera","capture_mode","altitude_agl_m","speed_m_s","hfov_deg"])
             first=next(table)
-        self.assertEqual((first["action"],first["camera"],first["photo_count"]),("take_photo","nadir","1"))
+        self.assertEqual((first["action"],first["camera"],first["capture_mode"]),("home_depart","nadir","continuous"))
         self.assertNotRegex(self.run_tool("show","phase1"), r"[\u3400-\u9fff]")
 
     def test_read_legacy_capture_sheet_in_english(self):
-        self.run_tool("area","--name","Example","--corner","0,0","--corner","0,1","--corner","1,0")
+        self.run_tool("area","--name","Example","--corner","0,0","--corner","0,0.0045","--corner","0.0045,0","--home","0,0","--confirm")
         path=self.folder/"phase1"/"waypoints.csv"
         path.write_text("順序,航點,緯度,經度,航帶,動作,鏡頭,張數\n1,P1-01,0.2,0.1,1,拍照,垂直向下,1\n")
         self.assertIn("Take 1 photo",self.run_tool("show","phase1"))
 
     def test_repeating_a_legacy_phase1_plan_preserves_existing_files(self):
-        self.run_tool("area","--name","Field","--corner","0,0","--corner","0,0.006",
-                      "--corner","0.006,0.006","--corner","0.006,0","--lanes","1","--photos","1")
+        from flightkit import transects
         area=self.folder/"000-area.geojson"
-        old_area=json.loads(area.read_text())
+        polygon = transects.feature("Polygon", [[[0,0],[0.006,0],[0.006,0.006],[0,0.006],[0,0]]],
+                                   {"site_name":"Field"})
+        archive, rows = transects.plan(polygon, 1, 1, include_altitude=False)
+        transects.save(self.folder, archive, rows, announce=False)
+        old_area={"type":"FeatureCollection","features":[polygon]}
         props=old_area["features"][0]["properties"]
         props["實驗地區"]=props.pop("site_name")
         area.write_text(json.dumps(old_area))
