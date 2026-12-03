@@ -1,4 +1,4 @@
-"""Create successive GeoJSON maps for a preflight briefing on GitHub."""
+"""選定實驗區後生成 Phase 1 航線與逐航點拍照指示。"""
 
 import argparse
 import json
@@ -8,6 +8,9 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+
+import phase1
+from phase1 import feature
 
 
 def coordinates(lon, lat):
@@ -84,11 +87,6 @@ def close_boundary(corners):
     return corners + corners[:1]
 
 
-def feature(kind, geometry, properties):
-    return {"type":"Feature", "properties":properties,
-            "geometry":{"type":kind, "coordinates":geometry}}
-
-
 def write_step(folder, number, features):
     """Make the new file visible only when complete; never replace a shared step."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -162,7 +160,9 @@ def setup_area(args, existing):
             corners.append(parse_location(value))
     polygon = feature("Polygon", [close_boundary(corners)],
                       {"實驗地區":name, "stroke":"#327364", "fill":"#86c9b8", "fill-opacity":0.18})
+    collection, rows = phase1.plan(polygon, args.lanes, args.photos)
     write_step(args.folder, 0, [polygon])
+    phase1.save(args.folder, collection, rows)
 
 
 def add_waypoint(args, sequence):
@@ -192,11 +192,15 @@ def main():
     bounds = area.add_mutually_exclusive_group()
     bounds.add_argument("--corner", action="append", help="緯度,經度，可重複指定")
     bounds.add_argument("--polygon", type=Path, help="從 WGS84 GeoJSON 匯入實驗區")
+    survey = sub.add_parser("phase1", help="由已存實驗區產生 Phase 1 航線與拍照表")
+    for command in (area, survey):
+        command.add_argument("--lanes", type=int, default=3, help="南北向航帶數（預設 3）")
+        command.add_argument("--photos", type=int, default=3, help="每段航帶的拍攝點數（預設 3）")
     add = sub.add_parser("add", help="新增一個航點")
     add.add_argument("--at", help="緯度,經度")
     add.add_argument("--action", help="此點要做的動作")
     show = sub.add_parser("show", help="查看指定步驟，預設為最新一步")
-    show.add_argument("step", nargs="?", type=int)
+    show.add_argument("step", nargs="?", help="phase1 或手動步驟編號")
     args = parser.parse_args()
     if args.command is None:
         parser.print_help()
@@ -206,9 +210,15 @@ def main():
         return setup_area(args, sequence)
     if not sequence:
         raise ValueError("請先使用 area 選擇實驗地區。")
+    if args.command == "phase1":
+        polygon = read_step(sequence[0], 0)[0]
+        return phase1.save(args.folder, *phase1.plan(polygon, args.lanes, args.photos))
     if args.command == "add":
         return add_waypoint(args, sequence)
-    step = max(sequence) if args.step is None else args.step
+    if args.step == "phase1" or (args.step is None and len(sequence) == 1
+                                 and (args.folder / "phase1").is_dir()):
+        return phase1.show(args.folder)
+    step = max(sequence) if args.step is None else int(args.step)
     if step not in sequence:
         raise ValueError(f"請選擇 0 至 {max(sequence)} 的步驟。")
     features = read_step(sequence[step], step)

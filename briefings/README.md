@@ -1,5 +1,5 @@
-# 實驗區與航點
+# 實驗區與 Phase 1 航線
 
-實驗方選定場地後，本資料夾會出現 `000-area.geojson`。請先打開它確認範圍，再按編號查看已分享的航點。每個步驟檔都可以單獨開啟與分享。
+選定實驗區後，`000-area.geojson` 會顯示場地邊界。同次產生的 `phase1/route.geojson` 顯示整條飛行路線，`phase1/waypoints.csv` 按航點順序列出拍照與通過指示。
 
-[返回操作說明](../README.md)
+第一次使用可以先看虛構場地的交付格式。 [範例航線圖](../examples/format-only/phase1/route.geojson) · [範例拍照表](../examples/format-only/phase1/waypoints.csv) · [操作說明](../README.md)

@@ -1,0 +1,288 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "實驗地區": "格式示例（虛構座標）",
+        "stroke": "#327364",
+        "fill": "#86c9b8",
+        "fill-opacity": 0.18
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0012,
+              0.0
+            ],
+            [
+              0.0012,
+              0.0018
+            ],
+            [
+              0.0,
+              0.0018
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 1,
+        "航點": "P1-01",
+        "緯度": 0.0003,
+        "經度": 0.001,
+        "航帶": 1,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.001,
+          0.0003
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 2,
+        "航點": "P1-02",
+        "緯度": 0.0009,
+        "經度": 0.001,
+        "航帶": 1,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.001,
+          0.0009
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 3,
+        "航點": "P1-03",
+        "緯度": 0.0015,
+        "經度": 0.001,
+        "航帶": 1,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.001,
+          0.0015
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 4,
+        "航點": "P1-04",
+        "緯度": 0.0015,
+        "經度": 0.0006,
+        "航帶": 2,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0006,
+          0.0015
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 5,
+        "航點": "P1-05",
+        "緯度": 0.0009,
+        "經度": 0.0006,
+        "航帶": 2,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0006,
+          0.0009
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 6,
+        "航點": "P1-06",
+        "緯度": 0.0003,
+        "經度": 0.0006,
+        "航帶": 2,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0006,
+          0.0003
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 7,
+        "航點": "P1-07",
+        "緯度": 0.0003,
+        "經度": 0.0002,
+        "航帶": 3,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0002,
+          0.0003
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 8,
+        "航點": "P1-08",
+        "緯度": 0.0009,
+        "經度": 0.0002,
+        "航帶": 3,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0002,
+          0.0009
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "順序": 9,
+        "航點": "P1-09",
+        "緯度": 0.0015,
+        "經度": 0.0002,
+        "航帶": 3,
+        "動作": "拍照",
+        "鏡頭": "垂直向下",
+        "張數": 1,
+        "marker-color": "#b2570c",
+        "marker-symbol": "camera"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0002,
+          0.0015
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "名稱": "Phase 1 航點順序",
+        "stroke": "#254fb9",
+        "stroke-width": 3
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0.001,
+            0.0003
+          ],
+          [
+            0.001,
+            0.0009
+          ],
+          [
+            0.001,
+            0.0015
+          ],
+          [
+            0.0006,
+            0.0015
+          ],
+          [
+            0.0006,
+            0.0009
+          ],
+          [
+            0.0006,
+            0.0003
+          ],
+          [
+            0.0002,
+            0.0003
+          ],
+          [
+            0.0002,
+            0.0009
+          ],
+          [
+            0.0002,
+            0.0015
+          ]
+        ]
+      }
+    }
+  ]
+}

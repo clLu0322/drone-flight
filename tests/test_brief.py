@@ -8,7 +8,7 @@ import unittest
 TOOL = Path(__file__).resolve().parents[1] / "brief.py"
 
 
-class VendorBriefTest(unittest.TestCase):
+class BriefCLI:
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -23,6 +23,8 @@ class VendorBriefTest(unittest.TestCase):
             self.assertNotEqual(run.returncode, 0)
         return run.stdout + run.stderr
 
+
+class VendorBriefTest(BriefCLI, unittest.TestCase):
     def area(self):
         self.run_tool("area", "--name", "測試區", "--corner", "24,120",
                       "--corner", "24,120.01", "--corner", "24.01,120")

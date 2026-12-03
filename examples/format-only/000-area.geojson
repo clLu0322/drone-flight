@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "實驗地區": "格式示例（虛構座標）",
+        "stroke": "#327364",
+        "fill": "#86c9b8",
+        "fill-opacity": 0.18
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0012,
+              0.0
+            ],
+            [
+              0.0012,
+              0.0018
+            ],
+            [
+              0.0,
+              0.0018
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
