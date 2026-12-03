@@ -95,7 +95,7 @@ def boundary_arc(ring, start, end):
             + [boundary_point(end)])
 
 
-def plan(polygon, lanes, photos):
+def transect_stops(polygon, lanes, photos):
     if lanes < 1 or photos < 1:
         raise ValueError("航帶數和每段拍照點數都必須至少為 1。")
     raw = polygon["geometry"]["coordinates"][0][:-1]
@@ -133,11 +133,15 @@ def plan(polygon, lanes, photos):
             stops.extend((xy, lane) for xy in captures)
             previous_exit = exit_pos
 
+    return [(float(format(west + x * width, ".15g")),
+             float(format(south + y * height, ".15g")), lane)
+            for (x, y), lane in stops]
+
+
+def plan(polygon, lanes, photos):
     features = [polygon]
     rows = []
-    for order, ((x, y), lane) in enumerate(stops, start=1):
-        lon = float(format(west + x * width, ".15g"))
-        lat = float(format(south + y * height, ".15g"))
+    for order, (lon, lat, lane) in enumerate(transect_stops(polygon, lanes, photos), start=1):
         row = {"順序": order, "航點": f"P1-{order:02d}", "緯度": lat, "經度": lon,
                "航帶": lane or "", "動作": "拍照" if lane else "通過",
                "鏡頭": "垂直向下" if lane else "", "張數": 1 if lane else 0}
