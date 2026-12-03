@@ -1,6 +1,7 @@
 """Plan a Phase 1 survey and generate flight and camera instructions for each waypoint."""
 
 import argparse
+import csv
 from datetime import datetime
 from uuid import uuid4
 import json
@@ -299,7 +300,15 @@ def main():
         raise ValueError("Run the area command to select a study area first.")
     if args.command == "phase1":
         polygon = read_step(sequence[0], 0)[0]
-        return transects.save(args.folder, *transects.plan(polygon, args.lanes, args.photos))
+        saved_table = args.folder / "phase1" / "waypoints.csv"
+        include_altitude = True
+        if saved_table.is_file():
+            with saved_table.open(encoding="utf-8-sig", newline="") as stream:
+                include_altitude = "altitude_agl_m" in (csv.DictReader(stream).fieldnames or [])
+            if not include_altitude:
+                print("This archived plan has no recorded flight height. Export a new survey for the 100 m AGL brief.")
+        return transects.save(args.folder, *transects.plan(
+            polygon, args.lanes, args.photos, include_altitude=include_altitude))
     if args.command == "add":
         return add_waypoint(args, sequence)
     if args.step == "phase1" or (args.step is None and len(sequence) == 1

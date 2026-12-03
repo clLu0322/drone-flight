@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 from flightkit.mission_format import same_saved_file, waypoint_rows
 
+PHASE1_ALTITUDE_AGL_M = 100
 EPS = 1e-11
 
 
@@ -142,13 +143,15 @@ def transect_stops(polygon, lanes, photos):
             for (x, y), lane in stops]
 
 
-def plan(polygon, lanes, photos):
+def plan(polygon, lanes, photos, *, include_altitude=True):
     features = [polygon]
     rows = []
     for order, (lon, lat, lane) in enumerate(transect_stops(polygon, lanes, photos), start=1):
         row = {"sequence": order, "waypoint_id": f"P1-{order:02d}", "latitude": lat, "longitude": lon,
                "transect": lane or "", "action": "take_photo" if lane else "transit",
                "camera": "nadir" if lane else "", "photo_count": 1 if lane else 0}
+        if include_altitude:
+            row["altitude_agl_m"] = PHASE1_ALTITUDE_AGL_M
         rows.append(row)
         features.append(feature("Point", [lon, lat], dict(row, **{
             "marker-color": "#b2570c" if lane else "#66707a",
@@ -191,6 +194,8 @@ def save(folder, collection, rows, announce=True):
         return
     count = sum(row["photo_count"] for row in rows)
     print(f"Phase 1 has {len(rows)} waypoints and {count} planned photos.")
+    if "altitude_agl_m" in rows[0]:
+        print(f"Planned survey altitude: {rows[0]['altitude_agl_m']} m AGL (above ground level).")
     print(f"Field map: {destination / 'route.svg'}")
     print(destination/"route.geojson")
     print(destination/"waypoints.csv")
@@ -208,4 +213,5 @@ def show(folder):
                 instruction = f"Take {row['photo_count']} {unit} with the camera {orientation}."
             else:
                 instruction = "Transit. No photo."
-            print(f"{row['waypoint_id']}  {row['latitude']}, {row['longitude']}  {instruction}")
+            height = f"  {row['altitude_agl_m']} m AGL" if row.get("altitude_agl_m") else ""
+            print(f"{row['waypoint_id']}  {row['latitude']}, {row['longitude']}{height}  {instruction}")

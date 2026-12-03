@@ -37,6 +37,20 @@ class PhaseOneTest(BriefCLI, unittest.TestCase):
             self.assertEqual(row["camera"],"nadir")
             self.assertEqual([float(row["longitude"]),float(row["latitude"])],point["geometry"]["coordinates"])
 
+    def test_flight_height_in_plan_and_measured_height_left_blank(self):
+        self.select(["0,0","0,0.006","0.006,0.006","0.006,0.004",
+                     "0.002,0.004","0.002,0.002","0.006,0.002","0.006,0"])
+        features, rows = self.result()
+        self.assertEqual({row.get("altitude_agl_m") for row in rows}, {"100"})
+        self.assertEqual({row["action"] for row in rows}, {"transit", "take_photo"})
+        points = [f for f in features if f["geometry"]["type"] == "Point"]
+        self.assertTrue(all(f["properties"].get("altitude_agl_m") == 100 for f in points))
+        self.assertTrue(all(len(f["geometry"]["coordinates"]) == 2 for f in points))
+        self.assertIn("100 m AGL", self.run_tool("show", "phase1"))
+        self.assertIn("100 m AGL", (self.folder / "phase1" / "route.svg").read_text())
+        with (self.folder / "captures.csv").open(encoding="utf-8-sig") as stream:
+            self.assertTrue(all(row["altitude_agl_m"] == "" for row in csv.DictReader(stream)))
+
     def test_concave_site_uses_transit_only_when_a_leg_would_leave_site(self):
         # U-shaped area. The void is 2 < x < 4, y > 2.
         self.select(["0,0","0,0.006","0.006,0.006","0.006,0.004",

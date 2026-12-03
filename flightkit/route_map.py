@@ -31,6 +31,8 @@ def write_map(path, collection, rows):
                       **{"font-family":"sans-serif","font-size":str(size),**attrs}).text = text
     label(28,35,"Phase 1 field map",25,**{"font-weight":"bold"})
     label(28,61,name,16)
+    if rows[0].get("altitude_agl_m") is not None:
+        label(680,47,f"{rows[0]['altitude_agl_m']} m AGL",16)
     label(835,47,"↑ North",16)
     outline = " ".join(f"{x:.4f},{y:.4f}" for x,y in (position(*p) for p in ring))
     ET.SubElement(root,"polygon",points=outline,fill="#e4efe3",stroke="#518573",

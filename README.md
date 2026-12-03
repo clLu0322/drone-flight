@@ -1,6 +1,6 @@
 # Drone survey and search kit
 
-Run the two scripts in order. Each survey starts with the WGS84 coordinates you enter. The examples included with this kit use fictional coordinates.
+Run the two scripts in order. Plan the first flight at **100 m above ground level (AGL)**. Each survey starts with the WGS84 coordinates you enter. The examples included with this kit use fictional coordinates.
 
 | Script | Operator input | Result |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Select **Preview route** to see the field outline, waypoint order and photo stop
 
 At a waypoint marked `take_photo`, `nadir`, `1`, point the camera straight down and take one photo on arrival. At a `transit` waypoint, continue to the next waypoint with no camera trigger. [Example map](examples/format-only/phase1/route.svg) · [Example waypoint table](examples/format-only/phase1/waypoints.csv)
 
-The default plan starts on the easternmost transect and alternates north and south. Each continuous survey segment has three evenly spaced photo stops. Additional transit points can keep connections inside an irregular field. The aircraft operator and research team agree on altitude, speed, image overlap, takeoff and landing for the site.
+The default plan starts on the easternmost transect and alternates north and south. Each continuous survey segment has three evenly spaced photo stops. Additional transit points can keep connections inside an irregular field. The Phase 1 target is 100 m AGL on each survey leg, including transit connections. The operator sets the appropriate terrain reference, speed, takeoff and landing for the aircraft and site.
 
 ### Waypoint table
 
@@ -49,6 +49,7 @@ The default plan starts on the easternmost transect and alternates north and sou
 | --- | --- |
 | `sequence`, `waypoint_id` | Flight order and stable identifier, such as `P1-01` or `P2-01`. |
 | `latitude`, `longitude` | WGS84 decimal degrees in separate columns. GeoJSON uses `[longitude, latitude]`. |
+| `altitude_agl_m` | Phase 1 planned flight height in metres above local ground. Every survey waypoint specifies 100. |
 | `transect` | Survey line number. A blank value indicates a connecting transit point. |
 | `action` | `take_photo` for Phase 1 capture, `search_observe` for Phase 2 observation, or `transit` for a connecting waypoint. |
 | `camera`, `photo_count` | Phase 1 camera orientation and number of exposures. `nadir` means straight down. |

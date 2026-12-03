@@ -32,6 +32,7 @@ class SurveyWindowTest(unittest.TestCase):
         view.preview_button.invoke()
         self.root.update()
         self.assertIn("9 photo", view.summary.get())
+        self.assertIn("100 m AGL", view.summary.get())
         self.assertTrue(view.canvas.find_withtag("route"))
         self.assertFalse(self.folder.exists())
         view.corners.insert("end", "\ninvalid")

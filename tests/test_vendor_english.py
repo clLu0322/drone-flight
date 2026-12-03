@@ -24,7 +24,7 @@ class VendorLanguageTest(BriefCLI, unittest.TestCase):
         self.assertIn("Site name",output)
         with (self.folder/"phase1"/"waypoints.csv").open(encoding="utf-8-sig") as f:
             table=csv.DictReader(f)
-            self.assertEqual(table.fieldnames,["sequence","waypoint_id","latitude","longitude","transect","action","camera","photo_count"])
+            self.assertEqual(table.fieldnames,["sequence","waypoint_id","latitude","longitude","transect","action","camera","photo_count","altitude_agl_m"])
             first=next(table)
         self.assertEqual((first["action"],first["camera"],first["photo_count"]),("take_photo","nadir","1"))
         self.assertNotRegex(self.run_tool("show","phase1"), r"[\u3400-\u9fff]")

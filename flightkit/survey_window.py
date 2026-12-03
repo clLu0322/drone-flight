@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from flightkit.route_map import field_projection
+from flightkit.transects import PHASE1_ALTITUDE_AGL_M
 from phase1 import centered_boundary, input_boundary, new_survey_folder, parse_location, save_survey, survey_plan
 
 EXAMPLE = "24.0000, 120.0000\n24.0010, 120.0020"
@@ -56,6 +57,7 @@ class SurveyWindow:
         self.centre = tk.StringVar(root)
         self.width = tk.StringVar(root)
         self.height = tk.StringVar(root)
+        ttk.Label(form, text=f"Survey altitude: {PHASE1_ALTITUDE_AGL_M} m AGL (above ground)").pack(anchor="w", pady=(0, 6))
         self.entry(form, "Survey name (optional)", self.name)
         self.tabs = ttk.Notebook(form)
         self.tabs.pack(fill="x", pady=(4, 8))
@@ -168,7 +170,7 @@ class SurveyWindow:
             return
         self.preview_inputs = values
         rows = self.plan[1]
-        self.summary.set(f"{len(rows)} waypoints   ·   {sum(r['photo_count'] for r in rows)} photos")
+        self.summary.set(f"{len(rows)} waypoints   ·   {sum(r['photo_count'] for r in rows)} photos   ·   {PHASE1_ALTITUDE_AGL_M} m AGL")
         self.export_button.state(["!disabled"])
         self.status.set("Check the route, then export the waypoints and camera instructions.")
         self.draw()

@@ -17,7 +17,7 @@ The resulting `captures.csv` lists the planned photo stops. Fill in one row per 
 | `photo` | Image path relative to the capture log, for example `photos/IMG_001.jpg`. |
 | `waypoint_id` | Phase 1 photo stop ID, for example `P1-01`. |
 | `latitude`, `longitude` | Actual WGS84 camera position in decimal degrees. |
-| `altitude_agl_m` | Camera height in metres above the local ground plane used for projection. |
+| `altitude_agl_m` | Measured camera height in metres above local ground at exposure. Enter the recorded value even when it differs from the Phase 1 target of 100 m AGL. |
 | `yaw_deg` | Camera heading clockwise from true north. For a nadir image, use the heading of the top of the displayed image. |
 | `pitch_deg` | Camera pitch in degrees. Horizontal is 0°, straight down is −90°. |
 | `roll_deg` | Optical roll in degrees. Positive roll rotates the camera's right axis toward the bottom of the zero-roll image. |
@@ -43,7 +43,7 @@ By default the command reads `field-a/captures.csv`. Use `--captures PATH` for a
 3. Set **Transects** and **Stops per segment**. Both default to three. These values control the north–south search lines and the observation points in each continuous line segment.
 4. Choose **Confirm area and generate waypoints**. The window displays the P2 waypoints and their connecting line. The status message gives the output folder.
 
-To practise the review step, run `python3 phase2.py review examples/review-demo`. This optional demo uses a precomputed map from nine simulator images and a fictional geographic origin. It starts with no approved area. Copy the demo folder before confirming if several people need independent practice runs. [Preview the example heatmap](examples/review-demo/heatmap.png)
+To practise the review step, run `python3 phase2.py review examples/review-demo`. This optional demo uses a precomputed map from nine selected simulator images and a fictional geographic origin. Reproducing a previous flight requires matching its full photo set, capture poses, field boundary, grid and reconstruction settings. It starts with no approved area. Copy the demo folder before confirming if several people need independent practice runs. [Preview the example heatmap](examples/review-demo/heatmap.png)
 
 ## Pause, reopen and deliver
 
