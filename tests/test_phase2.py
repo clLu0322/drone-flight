@@ -89,6 +89,31 @@ class Phase2Test(unittest.TestCase):
             self.prepare()
         self.assertFalse(list(self.site.glob("phase2/run-*")))
 
+    def test_review_confirmation_stays_visible_in_short_windows(self):
+        try:
+            import tkinter as tk
+        except ImportError:
+            self.skipTest("Tk is unavailable")
+        from flightkit.phase2_review import Review
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("Tk display unavailable")
+        self.addCleanup(root.destroy)
+        demo = Path(__file__).resolve().parents[1] / "examples" / "review-demo"
+        view = Review(root, demo)
+        for size in ("800x600", "920x740"):
+            with self.subTest(size=size):
+                root.geometry(size)
+                root.update()
+                for widget in (view.confirm_button, view.coords_button, view.canvas.get_tk_widget()):
+                    self.assertTrue(widget.winfo_ismapped(), str(widget))
+                    x = widget.winfo_rootx() - root.winfo_rootx()
+                    y = widget.winfo_rooty() - root.winfo_rooty()
+                    self.assertGreaterEqual(min(x, y), 0)
+                    self.assertLessEqual(x + widget.winfo_width(), root.winfo_width())
+                    self.assertLessEqual(y + widget.winfo_height(), root.winfo_height())
+
     def test_template_keeps_real_pose_blank_and_preserves_filled_manifest(self):
         self.csv.unlink()
         path=self.app.template(self.site)

@@ -71,8 +71,10 @@ class Review:
         with np.load(run/"grid.npz",allow_pickle=False) as data:
             self.figure,self.ax=map_figure(self.grid,data["cover"],data["counts"])
         root.title("Phase 2 | Canopy map and search area")
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(1, weight=1)
         top=ttk.Frame(root,padding=(12,8))
-        top.pack(fill="x")
+        top.grid(row=0, column=0, sticky="ew")
         ttk.Label(top,text=polygon["properties"]["site_name"],font=("TkDefaultFont",15,"bold")).pack(anchor="w")
         ttk.Label(top,text="Dark green indicates higher canopy cover. Dots mark observed cells. Enter boundary coordinates or click corners on the heatmap.",wraplength=680,justify="left").pack(anchor="w")
         bounds = polygon["geometry"]["coordinates"][0]
@@ -82,11 +84,11 @@ class Review:
         self.coords_button = ttk.Button(top, text="Enter search coordinates…", command=self.enter_coordinates)
         self.coords_button.pack(anchor="w", pady=3)
         self.canvas=FigureCanvasTkAgg(self.figure,master=root)
-        self.canvas.get_tk_widget().pack(fill="both",expand=True)
+        self.canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew")
         self.toolbar=NavigationToolbar2Tk(self.canvas,root,pack_toolbar=False)
-        self.toolbar.pack(fill="x")
+        self.toolbar.grid(row=2, column=0, sticky="ew")
         controls=ttk.Frame(root,padding=(10,3))
-        controls.pack(fill="x")
+        controls.grid(row=3, column=0, sticky="ew")
         self.lanes=tk.StringVar(value="3")
         self.stops=tk.StringVar(value="3")
         for label,value in (("Transects",self.lanes),("Stops per segment",self.stops)):
@@ -99,7 +101,7 @@ class Review:
         self.confirm_button=ttk.Button(controls,text="Confirm area and generate waypoints",command=self.submit)
         self.confirm_button.pack(side="right")
         self.message=tk.StringVar()
-        ttk.Label(root,textvariable=self.message,wraplength=720,padding=(10,5)).pack(fill="x")
+        ttk.Label(root,textvariable=self.message,wraplength=720,padding=(10,5)).grid(row=4, column=0, sticky="ew")
         self.vertices=[]
         self.line,=self.ax.plot([],[],color="#c54b22",marker="o",markersize=5,linewidth=2,zorder=5)
         self.locked=(run/"confirmed").exists()
@@ -219,6 +221,10 @@ def open_review(run):
     root = tk_root()
     try:
         view = Review(root, run)  # Keep the Matplotlib event callbacks alive.
+        root.update_idletasks()
+        width = min(root.winfo_reqwidth(), max(1, root.winfo_screenwidth() - 36))
+        height = min(root.winfo_reqheight(), max(1, root.winfo_screenheight() - 90))
+        root.geometry(f"{width}x{height}")
         root.mainloop()
     finally:
         try:
