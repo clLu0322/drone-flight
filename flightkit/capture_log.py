@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import math
 from pathlib import Path
 
-from mission_format import waypoint_rows
+from flightkit.mission_format import waypoint_rows
 
 FIELDS = ("photo", "waypoint_id", "latitude", "longitude", "altitude_agl_m",
           "yaw_deg", "pitch_deg", "roll_deg", "hfov_deg")
@@ -73,12 +73,20 @@ def photo_points(folder):
 
 def template(folder):
     path = folder / "captures.csv"
-    ids = photo_points(folder)
+    rows = []
+    for waypoint in photo_points(folder):
+        row = dict.fromkeys(FIELDS, "")
+        row["waypoint_id"] = waypoint
+        rows.append(row)
     try:
         with path.open("x", encoding="utf-8-sig", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=FIELDS)
             writer.writeheader()
-            writer.writerows({"waypoint_id":wp} for wp in ids)
+            writer.writerows(rows)
     except FileExistsError:
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            existing = csv.DictReader(stream)
+            if existing.fieldnames == list(FIELDS) and list(existing) == rows:
+                return path
         raise ValueError(f"A capture log already exists at {path}.") from None
     return path

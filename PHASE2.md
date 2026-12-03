@@ -1,10 +1,10 @@
 # Phase 2 operator guide
 
-After the first flight, the aircraft operator returns the RGB photos and a capture log. The analyst generates a tree canopy cover map. The person responsible for the experiment draws the search boundary on the map and chooses **Confirm area and generate waypoints** to release the second-flight plan.
+After the first flight, the aircraft operator returns the RGB photos and a capture log. The analyst generates a tree canopy cover map. The person responsible for the experiment enters coordinates or draws the search boundary on the map and chooses **Confirm area and generate waypoints** to release the second-flight plan.
 
 ## Record the actual capture pose
 
-Run this command in the project directory. Replace `field-a` with the survey folder that contains `000-area.geojson` and `phase1/waypoints.csv`.
+Phase 1 creates `captures.csv` in the same survey folder as `000-area.geojson` and `phase1/waypoints.csv`. To create a missing blank form for an older survey, run the following command from the project directory. Replace `field-a` with that survey folder.
 
 ```sh
 python3 phase2.py template --folder field-a
@@ -34,16 +34,16 @@ python3 -m pip install -r requirements-phase2.txt
 python3 phase2.py prepare --folder field-a
 ```
 
-By default the command reads `field-a/captures.csv`. Use `--captures PATH` for a different log. Running `python3 phase2.py` without arguments opens file pickers for the survey folder and capture log. The first model load needs internet access unless the weights are cached or supplied using `--model MODEL_DIRECTORY`.
+By default the command reads `field-a/captures.csv`. Use `--captures PATH` for a different log. Running `python3 phase2.py` without arguments prompts you to open your completed capture log and uses the field boundary in its folder. If the log was moved, the tool also asks for its original Phase 1 survey folder. The first model load needs internet access unless the weights are cached or supplied using `--model MODEL_DIRECTORY`.
 
 ## Select and approve the search area
 
 1. Read the map with north at the top. Dark green indicates higher canopy cover. Dots mark cells containing photo observations. The axes show metres east and north.
-2. Click at least three corners in perimeter order. Keep the entire selection inside the study boundary. Use **Undo corner** or **Clear selection** to revise it. Turn off the toolbar's pan or zoom tool before adding corners.
+2. Choose **Enter search coordinates…**. Enter WGS84 latitude and longitude, one pair per line. Use two opposite corners for a rectangle, or at least three corners in perimeter order for a polygon. Select **Preview boundary** to see the outline. Alternatively, turn off pan and zoom and click the corners on the heatmap. Keep the entire selection inside the original study boundary. Use **Undo corner** or **Clear selection** to revise it.
 3. Set **Transects** and **Stops per segment**. Both default to three. These values control the north–south search lines and the observation points in each continuous line segment.
 4. Choose **Confirm area and generate waypoints**. The window displays the P2 waypoints and their connecting line. The status message gives the output folder.
 
-The review demo uses a precomputed map from nine simulator images and a fictional geographic origin. It starts with no approved area. Copy the demo folder before confirming if several people need independent practice runs. [Preview the example heatmap](examples/review-demo/heatmap.png)
+To practise the review step, run `python3 phase2.py review examples/review-demo`. This optional demo uses a precomputed map from nine simulator images and a fictional geographic origin. It starts with no approved area. Copy the demo folder before confirming if several people need independent practice runs. [Preview the example heatmap](examples/review-demo/heatmap.png)
 
 ## Pause, reopen and deliver
 

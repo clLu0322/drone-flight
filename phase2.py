@@ -8,10 +8,10 @@ import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from capture_log import photo_points, read_captures, template
-from brief import close_boundary, coordinates, read_step
-from mission_format import mission_feature
-from phase1 import feature, transect_stops
+from flightkit.capture_log import photo_points, read_captures, template
+from phase1 import read_step
+from flightkit.mission_format import mission_feature
+from flightkit.transects import feature, transect_stops
 
 DEFAULT_FOLDER = Path(__file__).resolve().parent / "briefings"
 DEFAULT_MODEL = "restor/tcd-segformer-mit-b2"
@@ -24,8 +24,8 @@ def write_json(path, data):
 
 def prepare(folder, manifest, cell_m, model):
     import numpy as np
-    from phase2_map import FieldGrid, infer
-    from phase2_review import map_figure
+    from flightkit.phase2_map import FieldGrid, infer
+    from flightkit.phase2_review import map_figure
     polygon = read_step(folder/"000-area.geojson", 0)[0]
     captures = read_captures(manifest, set(photo_points(folder)))
     grid = FieldGrid(polygon["geometry"]["coordinates"][0], cell_m)
@@ -50,20 +50,15 @@ def prepare(folder, manifest, cell_m, model):
 
 
 def confirm(run, corners, lanes, observations):
-    from shapely.geometry import Polygon
+    from flightkit.search_area import search_boundary
     info = json.loads((run/"survey.json").read_text(encoding="utf-8"))
     if not (run/"heatmap.png").is_file() or not (run/"grid.npz").is_file():
         raise ValueError("Generate the heatmap before reviewing the search area.")
     output = run/"confirmed"
     if output.exists():
         raise ValueError(f"This heatmap already has an approved mission at {output}")
-    ring = close_boundary([coordinates(*p) for p in corners])
     area = mission_feature(info["area"])
-    selection = Polygon(ring)
-    if not selection.is_valid:
-        raise ValueError("The search boundary is invalid. Select the corners in perimeter order.")
-    if not Polygon(area["geometry"]["coordinates"][0]).covers(selection):
-        raise ValueError("The entire search boundary must lie inside the study area. Adjust the corners.")
+    ring = search_boundary(area, corners)
     selected = feature("Polygon",[ring],{"name":"Approved search area","site_name":area["properties"]["site_name"],
                                         "stroke":"#1e6754","fill":"#68bfa0","fill-opacity":0.15})
     features = [selected]
@@ -111,7 +106,7 @@ def main():
     if args.command=="template":
         print(template(args.folder))
         return
-    from phase2_review import open_review, choose_inputs
+    from flightkit.phase2_review import open_review, choose_inputs
     if args.command=="review":
         open_review(args.run)
         return

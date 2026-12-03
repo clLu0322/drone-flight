@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-TOOL = Path(__file__).resolve().parents[1] / "brief.py"
+TOOL = Path(__file__).resolve().parents[1] / "phase1.py"
 
 
 class BriefCLI:

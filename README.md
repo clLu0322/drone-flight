@@ -1,35 +1,48 @@
-# Drone survey and search briefing
+# Drone survey and search kit
 
-**First flight:** the research team selects the study area. The tool generates an ordered waypoint table and a route map for the aircraft operator. **Second flight:** the team reviews canopy cover from the returned photos, selects a search area and confirms it. The tool then generates the search waypoints.
+Run the two scripts in order. Each survey starts with the WGS84 coordinates you enter. The examples included with this kit use fictional coordinates.
 
-![Workflow from study area selection to approval of the second flight](docs/flight-workflow.png)
+| Script | Operator input | Result |
+| --- | --- | --- |
+| `phase1.py` | Your field boundary | A map, ordered survey waypoints with photo instructions, and a capture log to fill in during the flight. |
+| `phase2.py` | The completed capture log and photos from the same field | A canopy heatmap for review. Confirm your search boundary to export the second flight's waypoints. |
 
-## What the aircraft vendor receives
+![Two-flight workflow from entering field coordinates to approving the second flight](docs/flight-workflow.png)
 
-| File | Use |
+## Phase 1 — Enter your field coordinates
+
+Extract the kit and run the following command from the project directory with Python 3.8 or later. On Windows, use `py -3` in place of `python3`.
+
+```sh
+python3 phase1.py
+```
+
+Enter the site name, then use one of these methods. Type each coordinate pair as **latitude, longitude** in WGS84 decimal degrees. South and west use negative values.
+
+- **Rectangle** — enter two opposite corners, one pair per line. Press Enter on an empty line to finish.
+- **Polygon** — enter three or more corners in order around the perimeter. Press Enter on an empty line to finish.
+- **Centre and size** — type `center` at the first corner prompt. Enter the centre coordinates, the east–west width and the north–south height in metres.
+
+For example, the following two lines define opposite corners of a fictional rectangle.
+
+```text
+24.0000, 120.0000
+24.0010, 120.0020
+```
+
+Phase 1 prints the path to a new survey folder under `briefings/`. Open `phase1/route.svg` to see the field you entered and the numbered route. The map is generated locally from your coordinates.
+
+| File in the survey folder | Use |
 | --- | --- |
-| `000-area.geojson` | Check the site name and boundary. |
-| `phase1/route.geojson` | Review the entire first flight. Select a point to see its sequence and camera instruction. |
-| `phase1/waypoints.csv` | Read the rows in sequence when integrating the flight and camera actions into your aircraft's mission format. |
-| `captures.csv` | Return one completed row per photo with its Phase 1 waypoint ID and the camera pose at exposure. |
+| `000-area.geojson` | Field boundary and site name. |
+| `phase1/route.svg` | North-up map with numbered photo and transit stops. |
+| `phase1/route.geojson` | Field, route and waypoint actions for GIS or integration. |
+| `phase1/waypoints.csv` | Ordered flight and camera instructions for conversion into the aircraft's mission format. |
+| `captures.csv` | Log to complete with the actual photo path and camera pose at exposure. |
 
-For example, at **P1-01**, an action of `take_photo`, a camera value of `nadir` and a photo count of `1` mean **point the camera straight down and take one photo on arrival**. At a `transit` waypoint, continue to the next waypoint with no camera trigger. The coordinates in the following example are fictional. [Example waypoint table](examples/format-only/phase1/waypoints.csv) · [Example flight map](examples/format-only/phase1/route.geojson)
+At a waypoint marked `take_photo`, `nadir`, `1`, point the camera straight down and take one photo on arrival. At a `transit` waypoint, continue to the next waypoint with no camera trigger. [Example map](examples/format-only/phase1/route.svg) · [Example waypoint table](examples/format-only/phase1/waypoints.csv)
 
-## Generate a Phase 1 plan
-
-From the project directory, run the command below with Python 3.8 or later. On Windows, use `py -3` in place of `python3`.
-
-```sh
-python3 brief.py --folder field-a area
-```
-
-Enter the site name and at least three boundary corners in perimeter order. Type each corner as **latitude, longitude** in WGS84 decimal degrees, then press Enter on a blank line to finish. To use a boundary drawn in GIS, import a WGS84 GeoJSON Polygon with a single exterior ring.
-
-```sh
-python3 brief.py --folder field-a area --name "Field A" --polygon boundary.geojson
-```
-
-The default plan flies north on the easternmost transect, then alternates south and north on successive transects. Within each continuous survey segment it spaces three photo stops evenly, centred in three equal subdivisions. Around an indentation in the boundary, extra transit points can keep the connecting flight path inside the field. Set `--lanes` and `--photos` on the `area` command to change the counts. The operator and research team agree on altitude, speed, image overlap, takeoff and landing for the aircraft and site.
+The default plan starts on the easternmost transect and alternates north and south. Each continuous survey segment has three evenly spaced photo stops. Additional transit points can keep connections inside an irregular field. The aircraft operator and research team agree on altitude, speed, image overlap, takeoff and landing for the site.
 
 ### Waypoint table
 
@@ -41,22 +54,27 @@ The default plan flies north on the easternmost transect, then alternates south 
 | `action` | `take_photo` for Phase 1 capture, `search_observe` for Phase 2 observation, or `transit` for a connecting waypoint. |
 | `camera`, `photo_count` | Phase 1 camera orientation and number of exposures. `nadir` means straight down. |
 
-## Return the photos and review Phase 2
+## Phase 2 — Review the heatmap and approve the search area
 
-Generate the log template, then return the RGB photos and completed log to the research team. The team runs the canopy analysis and selects the second-flight search boundary on the heatmap. The operator receives the second route and waypoint table after the team approves the area. [Capture log, installation and review instructions](PHASE2.md)
-
-```sh
-python3 phase2.py template --folder field-a
-```
-
-To try the approval step with a precomputed heatmap from nine simulated flight images, install the Phase 2 dependencies and run:
+Keep `captures.csv` in its survey folder. Fill it in with the RGB photo paths and actual camera poses, then run the following commands in the Phase 2 Python environment. [Installation and capture log guide](PHASE2.md)
 
 ```sh
-python3 phase2.py review examples/review-demo
+python3 -m pip install -r requirements-phase2.txt
+python3 phase2.py
 ```
 
-## Review and handoff
+Open the completed capture log when prompted. Phase 2 uses the boundary from that survey, runs TCD canopy segmentation and Gaussian process interpolation, and displays the heatmap. Choose **Enter search coordinates…** to type two opposite corners or a polygon, then select **Preview boundary**. You can also click corners on the heatmap. Check the outline and choose **Confirm area and generate waypoints** to write the second route and waypoint table.
 
-Open the CSV in a spreadsheet and the GeoJSON in a GIS viewer. Both formats also support preview inside a GitHub repository. When sharing a private repository, grant the vendor read access. [Briefing folder](briefings/)
+## Command-line options
 
-`python3 brief.py --folder field-a show phase1` prints the first flight in order. For a field created with an earlier version, `phase1` generates the plan from its saved boundary. The `add` and `show STEP` commands support additional manual briefing steps. Use a separate survey folder for each field or configuration. Run the tests with `python3 -m unittest discover -s tests -v`.
+For a repeatable setup, supply your own coordinates and folder directly. The values below are examples.
+
+```sh
+python3 phase1.py --folder field-a area --name "Field A" --center "24.0000,120.0000" --width-m 200 --height-m 100
+python3 phase1.py --folder field-a show phase1
+python3 phase2.py prepare --folder field-a
+```
+
+To use a perimeter from GIS, supply `--polygon boundary.geojson` in place of the centre and dimensions. It must contain one WGS84 Polygon with a single exterior ring. You can also pass repeated `--corner "latitude,longitude"` arguments. Use `--lanes` and `--photos` on the `area` command to change the number of transects and stops per segment. Use a separate folder for each survey.
+
+For a field created with an earlier version, `python3 phase1.py --folder field-a phase1` generates the plan from its saved boundary. The `add` and `show STEP` commands support manual briefing steps. Run the tests with `python3 -m unittest discover -s tests -v`.

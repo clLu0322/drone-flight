@@ -18,7 +18,7 @@ except ImportError:
 class Phase2Test(unittest.TestCase):
     def setUp(self):
         import phase2
-        import phase2_map
+        from flightkit import phase2_map
         self.app, self.mapping = phase2, phase2_map
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -96,7 +96,15 @@ class Phase2Test(unittest.TestCase):
             rows=list(csv.DictReader(f))
         self.assertEqual([r["waypoint_id"] for r in rows],["P1-01"])
         self.assertEqual(rows[0]["latitude"],"")
-        original=path.read_bytes()
+        blank = path.read_bytes()
+        self.assertEqual(self.app.template(self.site), path)
+        self.assertEqual(path.read_bytes(), blank)
+        rows[0]["photo"] = "photos/flight.jpg"
+        with path.open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        original = path.read_bytes()
         with self.assertRaises(ValueError):
             self.app.template(self.site)
         self.assertEqual(path.read_bytes(),original)
@@ -118,3 +126,17 @@ class Phase2Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"inside the study area"):
             self.app.confirm(run,[[120.0003,24.0018],[120.0017,24.0018],[120.001,24.0003]],2,2)
         self.assertFalse((run/"confirmed").exists())
+
+    def test_coordinate_preview_uses_the_run_site_and_does_not_release_a_route(self):
+        from flightkit.phase2_review import coordinate_selection
+        run = self.prepare()
+        site = json.loads((run/"survey.json").read_text())["area"]
+        # Typed coordinates may touch the exact study boundary.
+        corners = coordinate_selection(site, "24,120\n24.001,120.001")
+        self.assertEqual(corners, [[120,24],[120.001,24],[120.001,24.001],[120,24.001]])
+        with self.assertRaisesRegex(ValueError,"inside the study area"):
+            coordinate_selection(site, "23,119\n24.001,120.001")
+        self.assertFalse((run/"confirmed").exists())
+        out = self.app.confirm(run,corners,1,2)
+        approved = json.loads((out/"search-area.geojson").read_text())["geometry"]["coordinates"][0]
+        self.assertEqual(approved, corners + corners[:1])

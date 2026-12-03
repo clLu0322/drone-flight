@@ -1,201 +1,302 @@
-"""Plan a briefing on parallel north/south transects within a simple field polygon."""
+"""Plan a Phase 1 survey and generate flight and camera instructions for each waypoint."""
 
-import csv
+import argparse
+from datetime import datetime
+from uuid import uuid4
 import json
 import math
+import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
+import re
+import sys
+import tempfile
 
-from mission_format import same_saved_file, waypoint_rows
-
-EPS = 1e-11
-
-
-def feature(kind, geometry, properties):
-    return {"type": "Feature", "properties": properties,
-            "geometry": {"type": kind, "coordinates": geometry}}
+from flightkit import transects
+from flightkit.capture_log import template
+from flightkit.mission_format import mission_feature
+from flightkit.transects import feature
 
 
-def mix(a, b, t):
-    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+def coordinates(lon, lat):
+    try:
+        lon, lat = float(lon), float(lat)
+    except (TypeError, ValueError):
+        raise ValueError("Enter coordinates in decimal degrees.") from None
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        raise ValueError("Latitude must be between -90 and 90 degrees and longitude between -180 and 180 degrees.")
+    return [lon, lat]
 
 
-def det(x, y, u, v):
-    return x * v - y * u
+def parse_location(value):
+    parts = re.split(r"[\s,，]+", value.strip())
+    if len(parts) != 2:
+        raise ValueError("Enter latitude, longitude.")
+    return coordinates(parts[1], parts[0])
 
 
-def in_field(p, edges):
-    x, y = p
-    inside = False
-    for (ax, ay), (bx, by) in edges:
-        dx, dy = bx - ax, by - ay
-        if (abs(det(dx, dy, x - ax, y - ay)) <= EPS * math.hypot(dx, dy)
-                and min(ax, bx) - EPS <= x <= max(ax, bx) + EPS
-                and min(ay, by) - EPS <= y <= max(ay, by) + EPS):
-            return True
-        if (ay > y) != (by > y) and x < ax + (y - ay) * dx / dy:
-            inside = not inside
-    return inside
+def polygon_file(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if isinstance(data, dict) and data.get("type") == "FeatureCollection":
+        features = data.get("features", [])
+        if not isinstance(features, list) or len(features) != 1:
+            raise ValueError("The boundary file must contain exactly one study area.")
+        data = features[0]
+    if isinstance(data, dict) and data.get("type") == "Feature":
+        data = data.get("geometry")
+    if not isinstance(data, dict) or data.get("type") != "Polygon":
+        raise ValueError("Select a WGS84 GeoJSON Polygon for the study area.")
+    rings = data.get("coordinates")
+    if not isinstance(rings, list) or len(rings) != 1 or not isinstance(rings[0], list):
+        raise ValueError("Provide one polygon with an exterior ring and no holes.")
+    result = []
+    for pos in rings[0]:
+        if not isinstance(pos, list) or len(pos) < 2:
+            raise ValueError("GeoJSON positions must contain [longitude, latitude].")
+        result.append(coordinates(*pos[:2]))
+    return result
 
 
-def segment_in_field(a, b, edges):
-    """Split at boundary hits and check each open subsegment, including collinear edges."""
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length2 = dx * dx + dy * dy
-    if length2 == 0:
-        return True
-    cuts = [0.0, 1.0]
-    for c, d in edges:
-        ex, ey = d[0] - c[0], d[1] - c[1]
-        cx, cy = c[0] - a[0], c[1] - a[1]
-        divisor = det(dx, dy, ex, ey)
-        if divisor != 0:
-            t, u = det(cx, cy, ex, ey) / divisor, det(cx, cy, dx, dy) / divisor
-            if 0 < t < 1 and -EPS <= u <= 1 + EPS:
-                cuts.append(t)
-        elif abs(det(dx, dy, cx, cy)) <= EPS * math.sqrt(length2):
-            for x, y in (c, d):
-                t = ((x - a[0]) * dx + (y - a[1]) * dy) / length2
-                if 0 < t < 1:
-                    cuts.append(t)
-    cuts.sort()
-    return all(in_field(mix(a, b, (lo + hi) / 2), edges)
-               for lo, hi in zip(cuts, cuts[1:]) if hi - lo > EPS)
+def cross(a, b, c):
+    return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
 
 
-def transect_spans(x, edges):
-    # A half-open interval counts a vertex once when the scanline crosses it.
-    hits = []
-    for index, ((ax, ay), (bx, by)) in enumerate(edges):
-        if min(ax, bx) <= x < max(ax, bx):
-            t = (x - ax) / (bx - ax)
-            hits.append((ay + (by - ay) * t, index + t))
-    hits.sort()
-    spans = []
-    for lo, hi in zip(hits[::2], hits[1::2]):
-        if hi[0] <= lo[0]:
-            continue
-        if spans and abs(spans[-1][1][0] - lo[0]) <= EPS:
-            spans[-1] = (spans[-1][0], hi)
-        else:
-            spans.append((lo, hi))
-    return spans
+def intersect(a, b, c, d):
+    def on_segment(p, q, r):
+        return (cross(p, q, r) == 0
+                and min(p[0],q[0]) <= r[0] <= max(p[0],q[0])
+                and min(p[1],q[1]) <= r[1] <= max(p[1],q[1]))
+
+    return ((cross(a,b,c)*cross(a,b,d) < 0 and cross(c,d,a)*cross(c,d,b) < 0)
+            or on_segment(a,b,c) or on_segment(a,b,d)
+            or on_segment(c,d,a) or on_segment(c,d,b))
 
 
-def boundary_arc(ring, start, end):
-    """Positions are edge indices plus fractional progress along the edge."""
-    n = len(ring)
-
-    def boundary_point(position):
-        edge = math.floor(position)
-        return mix(ring[edge % n], ring[(edge + 1) % n], position - edge)
-
-    if end < start:
-        end += n
-    return ([boundary_point(start)]
-            + [ring[i % n] for i in range(math.floor(start) + 1, math.ceil(end))]
-            + [boundary_point(end)])
-
-
-def transect_stops(polygon, lanes, photos):
-    if lanes < 1 or photos < 1:
-        raise ValueError("Use at least one transect and one stop per segment.")
-    raw = polygon["geometry"]["coordinates"][0][:-1]
-    west, east = min(p[0] for p in raw), max(p[0] for p in raw)
-    south, north = min(p[1] for p in raw), max(p[1] for p in raw)
-    width, height = east - west, north - south
-    if width == 0 or height == 0:
-        raise ValueError("The study area must have a nonzero area.")
-    if any(abs(a[0]-b[0]) > 180 for a, b in zip(raw, raw[1:]+raw[:1])):
-        raise ValueError("Split the field at the antimeridian and plan each part separately.")
-    ring = [((lon - west) / width, (lat - south) / height) for lon, lat in raw]
-    edges = list(zip(ring, ring[1:] + ring[:1]))
-    xscale = width * math.cos(math.radians((south + north) / 2))
-
-    def arc_length(arc):
-        return sum(math.hypot((b[0]-a[0]) * xscale, (b[1]-a[1]) * height)
-                   for a, b in zip(arc, arc[1:]))
-
-    stops = []
-    previous_exit = None
-    for lane in range(1, lanes + 1):
-        x = 1 - (lane - 0.5) / lanes
-        spans = transect_spans(x, edges)
-        if lane % 2 == 0:
-            spans = [(hi, lo) for lo, hi in reversed(spans)]
-        for (start_y, entry), (end_y, exit_pos) in spans:
-            captures = [(x, start_y + (end_y - start_y) * (i + 0.5) / photos)
-                        for i in range(photos)]
-            if stops and not segment_in_field(stops[-1][0], captures[0], edges):
-                forward = boundary_arc(ring, previous_exit, entry)
-                reverse = boundary_arc(ring, entry, previous_exit)[::-1]
-                for xy in min((forward, reverse), key=arc_length):
-                    if math.dist(stops[-1][0], xy) > EPS:
-                        stops.append((xy, None))
-            stops.extend((xy, lane) for xy in captures)
-            previous_exit = exit_pos
-
-    return [(float(format(west + x * width, ".15g")),
-             float(format(south + y * height, ".15g")), lane)
-            for (x, y), lane in stops]
+def close_boundary(corners):
+    if len(corners) > 1 and corners[0] == corners[-1]:
+        corners = corners[:-1]
+    if len(corners) < 3 or len(set(map(tuple, corners))) != len(corners):
+        raise ValueError("Enter at least three distinct corners in boundary order.")
+    edges = list(zip(corners, corners[1:]+corners[:1]))
+    for i, (a,b) in enumerate(edges):
+        for j in range(i+2, len(edges)):
+            if i == 0 and j == len(edges)-1:
+                continue
+            if intersect(a,b,*edges[j]):
+                raise ValueError("The boundary crosses itself. Enter the corners in perimeter order.")
+    signed_area = math.fsum(cross(corners[0], a, b) for a,b in edges)
+    if signed_area == 0:
+        raise ValueError("The corners are collinear. Select corners that enclose an area.")
+    if signed_area < 0:
+        corners = corners[:1] + corners[:0:-1]
+    return corners + corners[:1]
 
 
-def plan(polygon, lanes, photos):
-    features = [polygon]
-    rows = []
-    for order, (lon, lat, lane) in enumerate(transect_stops(polygon, lanes, photos), start=1):
-        row = {"sequence": order, "waypoint_id": f"P1-{order:02d}", "latitude": lat, "longitude": lon,
-               "transect": lane or "", "action": "take_photo" if lane else "transit",
-               "camera": "nadir" if lane else "", "photo_count": 1 if lane else 0}
-        rows.append(row)
-        features.append(feature("Point", [lon, lat], dict(row, **{
-            "marker-color": "#b2570c" if lane else "#66707a",
-            "marker-symbol": "camera" if lane else "circle",
-        })))
-    if len(rows) > 1:
-        features.append(feature("LineString", [[r["longitude"], r["latitude"]] for r in rows],
-                                {"name": "Phase 1 flight order", "stroke": "#254fb9", "stroke-width": 3}))
-    return {"type": "FeatureCollection", "features": features}, rows
+def input_boundary(points):
+    """Two opposite corners define a rectangle. Three or more define a perimeter."""
+    if len(points) == 2:
+        (west, east), (south, north) = [sorted(axis) for axis in zip(*points)]
+        if west == east or south == north:
+            raise ValueError("Opposite corners must differ in both latitude and longitude.")
+        if east - west >= 180:
+            raise ValueError("Use a local rectangle on one side of the antimeridian.")
+        points = [[west, south], [east, south], [east, north], [west, north]]
+    return close_boundary(points)
 
 
-def save(folder, collection, rows):
-    """Publish the two matching files together; a repeat with identical content is harmless."""
-    destination = folder / "phase1"
-    with TemporaryDirectory(dir=folder, prefix=".phase1-") as tmp:
-        staging = Path(tmp) / "phase1"
-        staging.mkdir()
-        with (staging/"route.geojson").open("w", encoding="utf-8") as stream:
-            json.dump(collection, stream, ensure_ascii=False, allow_nan=False, indent=2)
-            stream.write("\n")
-        with (staging/"waypoints.csv").open("w", encoding="utf-8-sig", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
+def centered_boundary(center, width, height):
+    if width is None or height is None or not all(math.isfinite(v) and v > 0 for v in (width, height)):
+        raise ValueError("A centred field requires positive finite width and height in metres.")
+    lon, lat = center
+    # WGS84 radii of curvature convert local east/north metres to angular offsets.
+    angle = math.radians(lat)
+    eccentricity2 = 6.6943799901413165e-3
+    denom = 1 - eccentricity2 * math.sin(angle) ** 2
+    east_radius = 6378137 / math.sqrt(denom) * math.cos(angle)
+    north_radius = 6378137 * (1 - eccentricity2) / denom ** 1.5
+    dlat = math.degrees(height / (2 * north_radius))
+    if abs(lat) + dlat >= 90:
+        raise ValueError("The rectangle must stay between the poles.")
+    dlon = math.degrees(width / (2 * east_radius))
+    if abs(lon) + dlon > 180:
+        raise ValueError("Use a local rectangle on one side of the antimeridian.")
+    return input_boundary([[lon-dlon, lat-dlat], [lon+dlon, lat+dlat]])
+
+
+def prompt_boundary():
+    print("Enter WGS84 latitude, longitude. Use two opposite corners for a rectangle "
+          "or three or more corners in perimeter order for a polygon.")
+    first = input("First corner (or type center to use a centre point and dimensions): ").strip()
+    if first.lower() in ("center", "centre"):
+        center = parse_location(input("Centre latitude, longitude: "))
+        width = float(input("East-west width in metres: "))
+        height = float(input("North-south height in metres: "))
+        return centered_boundary(center, width, height)
+    points = [parse_location(first)]
+    while True:
+        value = input(f"Corner {len(points)+1} (Enter to finish): ").strip()
+        if not value:
+            return input_boundary(points)
+        points.append(parse_location(value))
+
+
+def write_step(folder, number, features):
+    """Make the new file visible only when complete; never replace a shared step."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ("000-area.geojson" if number == 0 else f"{number:03d}-waypoint.geojson")
+    collection = {"type":"FeatureCollection", "features":features}
+    with tempfile.NamedTemporaryFile(dir=folder, prefix=".brief-", suffix=".tmp", delete=False,
+                                     mode="w", encoding="utf-8") as tmp:
+        temp_path = Path(tmp.name)
         try:
-            staging.rename(destination)
-        except OSError:
-            if not destination.is_dir():
-                raise
-            for file in staging.iterdir():
-                existing = destination / file.name
-                if not same_saved_file(existing, file):
-                    raise ValueError("A different Phase 1 plan is already saved. Use a new survey folder for a different plan.") from None
-    count = sum(row["photo_count"] for row in rows)
-    print(f"Phase 1 has {len(rows)} waypoints and {count} planned photos.")
-    print(destination/"route.geojson")
-    print(destination/"waypoints.csv")
+            json.dump(collection, tmp, ensure_ascii=False, indent=2, allow_nan=False)
+            tmp.write("\n")
+        except BaseException:
+            tmp.close()
+            temp_path.unlink(missing_ok=True)
+            raise
+    try:
+        os.link(temp_path, path)
+    except FileExistsError:
+        raise ValueError("This step already exists. Check the current briefing before adding another.") from None
+    finally:
+        temp_path.unlink(missing_ok=True)
+    print(f"Created {path}")
 
-def show(folder):
-    path = folder / "phase1" / "waypoints.csv"
-    if not path.is_file():
-        raise ValueError("No Phase 1 plan exists for this survey. Run phase1 first.")
-    print("Phase 1 waypoints and camera instructions")
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        for row in waypoint_rows(stream):
-            if row["action"] == "take_photo":
-                unit = "photo" if row["photo_count"] == "1" else "photos"
-                orientation = "pointing straight down (nadir)" if row["camera"] == "nadir" else row["camera"]
-                instruction = f"Take {row['photo_count']} {unit} with the camera {orientation}."
-            else:
-                instruction = "Transit. No photo."
-            print(f"{row['waypoint_id']}  {row['latitude']}, {row['longitude']}  {instruction}")
+
+def snapshots(folder):
+    sequence = {}
+    for file in folder.glob("*.geojson"):
+        match = re.fullmatch(r"(\d+)-(area|waypoint)\.geojson", file.name)
+        if match:
+            step = int(match[1])
+            expected = "000-area.geojson" if step == 0 else f"{step:03d}-waypoint.geojson"
+            if file.name != expected:
+                raise ValueError(f"Unexpected step file {file.name}. The expected name is {expected}.")
+            sequence[step] = file
+    if sorted(sequence) != list(range(len(sequence))):
+        raise ValueError("The step numbers have gaps. Restore the missing map before continuing.")
+    return sequence
+
+
+def read_step(path, step):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
+        raise ValueError(f"{path.name} must be a GeoJSON FeatureCollection.")
+    features = data.get("features")
+    types = ["Polygon"] + ["Point"] * step + (["LineString"] if step >= 2 else [])
+    if not isinstance(features, list) or len(features) != len(types):
+        raise ValueError(f"The waypoint count in {path.name} does not match its step number.")
+    for item, kind in zip(features, types):
+        if not isinstance(item, dict) or item.get("geometry", {}).get("type") != kind:
+            raise ValueError(f"Invalid boundary or waypoint geometry in {path.name}.")
+    return [mission_feature(item) for item in features]
+
+
+def setup_area(args, existing):
+    if existing:
+        raise ValueError("This folder already contains a study area. Use --folder to start another survey.")
+    name = (args.name if args.name is not None else input("Site name: ")).strip()
+    if not name:
+        raise ValueError("Enter a site name.")
+    if args.center is not None:
+        ring = centered_boundary(parse_location(args.center), args.width_m, args.height_m)
+    elif args.width_m is not None or args.height_m is not None:
+        raise ValueError("Use --center with --width-m and --height-m.")
+    elif args.polygon:
+        ring = close_boundary(polygon_file(args.polygon))
+    elif args.corner:
+        ring = input_boundary([parse_location(text) for text in args.corner])
+    else:
+        ring = prompt_boundary()
+    polygon = feature("Polygon", [ring],
+                      {"site_name":name, "stroke":"#327364", "fill":"#86c9b8", "fill-opacity":0.18})
+    collection, rows = transects.plan(polygon, args.lanes, args.photos)
+    write_step(args.folder, 0, [polygon])
+    transects.save(args.folder, collection, rows)
+    if not (args.folder / "captures.csv").exists():
+        print(f"Capture log: {template(args.folder)}")
+
+
+def add_waypoint(args, sequence):
+    index = len(sequence)
+    previous = read_step(sequence[index-1], index-1)
+    xy = parse_location(args.at if args.at is not None else input(f"Waypoint {index} latitude, longitude: "))
+    action = args.action
+    if action is None:
+        action = input("Action on arrival (optional): ") if args.at is None else ""
+    waypoint = feature("Point", xy, {"sequence":index, "name":f"Waypoint {index}", "action":action.strip(),
+                                     "marker-color":"#cb751e", "marker-symbol":str(index) if index<10 else ""})
+    features = previous[:index] + [waypoint]
+    if index >= 2:
+        positions = [f["geometry"]["coordinates"] for f in features[1:]]
+        features.append(feature("LineString", positions, {"direction":f"Waypoint 1 to waypoint {index}, in sequence",
+                                                           "stroke":"#bc5b16","stroke-width":4}))
+    write_step(args.folder, index, features)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--folder", type=Path, default=None,
+                        help="survey folder")
+    sub = parser.add_subparsers(dest="command")
+    area = sub.add_parser("area", help="select the study area and create a Phase 1 mission")
+    area.add_argument("--name", help="site name")
+    bounds = area.add_mutually_exclusive_group()
+    bounds.add_argument("--corner", action="append", help="latitude,longitude of a boundary corner (repeat in perimeter order)")
+    bounds.add_argument("--center", help="WGS84 latitude,longitude at the centre of a rectangle")
+    area.add_argument("--width-m", type=float, help="east-west width for --center, in metres")
+    area.add_argument("--height-m", type=float, help="north-south height for --center, in metres")
+    bounds.add_argument("--polygon", type=Path, help="import a WGS84 GeoJSON boundary")
+    survey = sub.add_parser("phase1", help="generate a Phase 1 route and camera instructions for an existing area")
+    for command in (area, survey):
+        command.add_argument("--lanes", type=int, default=3, help="number of north-south transects (default 3)")
+        command.add_argument("--photos", type=int, default=3, help="photo stops per continuous transect segment (default 3)")
+    add = sub.add_parser("add", help="add a manual waypoint")
+    add.add_argument("--at", help="latitude,longitude")
+    add.add_argument("--action", help="action on arrival")
+    show = sub.add_parser("show", help="show Phase 1 or a numbered manual step")
+    show.add_argument("step", nargs="?", help="phase1 or a manual step number")
+    args = parser.parse_args()
+    default_folder = Path(__file__).resolve().parent / "briefings"
+    if args.command is None:
+        folder = args.folder or default_folder / (datetime.now().strftime("survey-%Y%m%d-%H%M%S") + "-" + uuid4().hex[:6])
+        args = area.parse_args([])
+        args.command = "area"
+        args.folder = folder
+    elif args.folder is None:
+        args.folder = default_folder
+    sequence = snapshots(args.folder)
+    if args.command == "area":
+        return setup_area(args, sequence)
+    if not sequence:
+        raise ValueError("Run the area command to select a study area first.")
+    if args.command == "phase1":
+        polygon = read_step(sequence[0], 0)[0]
+        return transects.save(args.folder, *transects.plan(polygon, args.lanes, args.photos))
+    if args.command == "add":
+        return add_waypoint(args, sequence)
+    if args.step == "phase1" or (args.step is None and len(sequence) == 1
+                                 and (args.folder / "phase1").is_dir()):
+        return transects.show(args.folder)
+    step = max(sequence) if args.step is None else int(args.step)
+    if step not in sequence:
+        raise ValueError(f"Choose a step from 0 to {max(sequence)}.")
+    features = read_step(sequence[step], step)
+    print(f"Site: {features[0]['properties']['site_name']} | step {step}")
+    print(sequence[step])
+    for f in features[1:step+1]:
+        lon, lat = f["geometry"]["coordinates"]
+        prop = f["properties"]
+        print(f"{prop['name']}  {lat}, {lon}  {prop['action']}")
+
+
+def cli():
+    try:
+        main()
+    except (OSError, ValueError, KeyError, EOFError, KeyboardInterrupt) as exc:
+        print(f"Operation stopped: {exc or 'input ended'}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    cli()

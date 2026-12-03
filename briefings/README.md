@@ -1,5 +1,5 @@
-# Survey briefings
+# Survey folders
 
-After selecting the study area, open `000-area.geojson` to review its boundary. The `phase1/route.geojson` file shows the complete first flight. Follow `phase1/waypoints.csv` in sequence for photo and transit instructions.
+Run `python3 phase1.py` and enter the WGS84 coordinates of your field. The script prints the path of your new survey folder. Open its `phase1/route.svg` to review the field and follow `phase1/waypoints.csv` in sequence for photo and transit instructions. Record the actual photo paths and camera poses in the generated `captures.csv`.
 
-For an example with fictional coordinates, open the [route map](../examples/format-only/phase1/route.geojson) or [waypoint table](../examples/format-only/phase1/waypoints.csv). [Operator guide](../README.md)
+After the first flight, run `python3 phase2.py` and open that survey's completed capture log. Review the resulting heatmap and confirm a search boundary to release the second flight's waypoints. [Operator guide](../README.md)

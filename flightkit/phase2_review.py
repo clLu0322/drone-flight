@@ -5,8 +5,9 @@ from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.colors import LinearSegmentedColormap
-from mission_format import mission_feature, waypoint_rows
-from phase2_map import FieldGrid
+from flightkit.mission_format import mission_feature, waypoint_rows
+from flightkit.phase2_map import FieldGrid
+from flightkit.search_area import coordinate_selection
 
 
 def map_figure(grid, cover, counts):
@@ -38,12 +39,20 @@ def choose_inputs():
     root=tk_root()
     root.withdraw()
     try:
-        folder=filedialog.askdirectory(parent=root,title="Select the survey folder containing 000-area.geojson and phase1")
-        if not folder:
+        selected = filedialog.askopenfilename(
+            parent=root, title="Open the completed captures.csv for your own survey",
+            filetypes=[("Capture log CSV", "*.csv"), ("All files", "*")])
+        if not selected:
             return None
-        manifest=filedialog.askopenfilename(parent=root,initialdir=folder,title="Select the capture log CSV",
-                                            filetypes=[("CSV","*.csv"),("All files","*")])
-        return (Path(folder),Path(manifest)) if manifest else None
+        manifest = Path(selected)
+        folder = manifest.parent
+        if not ((folder/"000-area.geojson").is_file() and (folder/"phase1"/"waypoints.csv").is_file()):
+            location = filedialog.askdirectory(
+                parent=root, initialdir=folder, title="Locate the survey folder created by Phase 1 for this log")
+            if not location:
+                return None
+            folder = Path(location)
+        return folder, manifest
     finally:
         root.destroy()
 
@@ -54,8 +63,10 @@ class Review:
         from tkinter import ttk
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
         self.root,self.run=root,run
+        self.coordinate_dialog = None
         info=json.loads((run/"survey.json").read_text(encoding="utf-8"))
         polygon=mission_feature(info["area"])
+        self.area = polygon
         self.grid=FieldGrid(polygon["geometry"]["coordinates"][0],info["cell_m"])
         with np.load(run/"grid.npz",allow_pickle=False) as data:
             self.figure,self.ax=map_figure(self.grid,data["cover"],data["counts"])
@@ -63,7 +74,13 @@ class Review:
         top=ttk.Frame(root,padding=(12,8))
         top.pack(fill="x")
         ttk.Label(top,text=polygon["properties"]["site_name"],font=("TkDefaultFont",15,"bold")).pack(anchor="w")
-        ttk.Label(top,text="Dark green indicates higher canopy cover. Dots mark observed cells. Click around the search boundary in order.",wraplength=680,justify="left").pack(anchor="w")
+        ttk.Label(top,text="Dark green indicates higher canopy cover. Dots mark observed cells. Enter boundary coordinates or click corners on the heatmap.",wraplength=680,justify="left").pack(anchor="w")
+        bounds = polygon["geometry"]["coordinates"][0]
+        lons, lats = zip(*bounds)
+        ttk.Label(top, text=f"Study bounds (lat, lon): SW {min(lats):.6f}, {min(lons):.6f}   "
+                            f"NE {max(lats):.6f}, {max(lons):.6f}").pack(anchor="w")
+        self.coords_button = ttk.Button(top, text="Enter search coordinates…", command=self.enter_coordinates)
+        self.coords_button.pack(anchor="w", pady=3)
         self.canvas=FigureCanvasTkAgg(self.figure,master=root)
         self.canvas.get_tk_widget().pack(fill="both",expand=True)
         self.toolbar=NavigationToolbar2Tk(self.canvas,root,pack_toolbar=False)
@@ -88,7 +105,7 @@ class Review:
         self.locked=(run/"confirmed").exists()
         if self.locked:
             data=json.loads((run/"confirmed"/"search-area.geojson").read_text(encoding="utf-8"))
-            self.vertices=[self.grid.forward.transform(*p) for p in data["geometry"]["coordinates"][0][:-1]]
+            self.vertices=data["geometry"]["coordinates"][0][:-1]
         self.canvas.mpl_connect("button_press_event",self.click)
         self.redraw()
         if self.locked:
@@ -97,10 +114,11 @@ class Review:
 
     def redraw(self):
         points=self.vertices+([self.vertices[0]] if len(self.vertices)>=3 else [])
-        self.line.set_data([p[0] for p in points],[p[1] for p in points])
+        display = [self.grid.forward.transform(*p) for p in points]
+        self.line.set_data([p[0] for p in display],[p[1] for p in display])
         self.canvas.draw_idle()
         can_edit=not self.locked
-        for button,enabled in [(self.undo_button,can_edit and self.vertices),
+        for button,enabled in [(self.coords_button,can_edit), (self.undo_button,can_edit and self.vertices),
                                (self.clear_button,can_edit and self.vertices),
                                (self.confirm_button,can_edit and len(self.vertices)>=3)]:
             button.state(["!disabled" if enabled else "disabled"])
@@ -125,9 +143,49 @@ class Review:
         if not self.grid.field.covers(Point(*p)):
             self.message.set("Click inside the study area.")
             return
-        if not self.vertices or self.vertices[-1]!=p:
-            self.vertices.append(p)
+        point = list(self.grid.inverse.transform(*p))
+        if not self.vertices or self.vertices[-1] != point:
+            self.vertices.append(point)
         self.redraw()
+
+    def enter_coordinates(self):
+        import tkinter as tk
+        from tkinter import ttk
+
+        if self.locked:
+            return
+        if self.coordinate_dialog is not None and self.coordinate_dialog.winfo_exists():
+            self.coordinate_dialog.lift()
+            return
+        dialog = tk.Toplevel(self.root)
+        self.coordinate_dialog = dialog
+        dialog.title("Search boundary coordinates")
+        dialog.transient(self.root)
+        frame = ttk.Frame(dialog, padding=12)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="WGS84 latitude, longitude (one pair per line)").pack(anchor="w")
+        ttk.Label(frame, text="Enter two opposite corners for a rectangle or at least three "
+                              "corners in perimeter order for a polygon.", wraplength=420).pack(anchor="w")
+        editor = tk.Text(frame, width=48, height=8)
+        editor.pack(fill="both", expand=True, pady=7)
+        editor.insert("1.0", "\n".join(f"{lat}, {lon}" for lon, lat in self.vertices))
+        error = tk.StringVar()
+        ttk.Label(frame, textvariable=error, wraplength=420).pack(anchor="w")
+
+        def preview():
+            try:
+                points = coordinate_selection(self.area, editor.get("1.0", "end"))
+            except ValueError as exc:
+                error.set(str(exc))
+                return
+            self.vertices = points
+            self.redraw()
+            self.message.set("Boundary preview. Confirm the search area to generate flight waypoints.")
+            dialog.destroy()
+
+        ttk.Button(frame, text="Preview boundary", command=preview).pack(side="right")
+        ttk.Button(frame, text="Cancel", command=dialog.destroy).pack(side="left")
+        editor.focus_set()
 
     def undo(self):
         if self.vertices and not self.locked:
@@ -144,12 +202,13 @@ class Review:
         if self.locked or len(self.vertices)<3:
             return
         try:
-            corners=[self.grid.inverse.transform(*p) for p in self.vertices]
-            dest=confirm(self.run,corners,int(self.lanes.get()),int(self.stops.get()))
+            dest=confirm(self.run,self.vertices,int(self.lanes.get()),int(self.stops.get()))
         except (ValueError,OSError) as e:
             self.message.set(f"Selection pending. {e}")
             return
         self.locked=True
+        if self.coordinate_dialog is not None and self.coordinate_dialog.winfo_exists():
+            self.coordinate_dialog.destroy()
         self.redraw()
         self.display_route()
         self.message.set(f"Approved. Route and waypoint table saved to {dest}")
