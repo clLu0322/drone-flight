@@ -160,7 +160,7 @@ def plan(polygon, lanes, photos):
     return {"type": "FeatureCollection", "features": features}, rows
 
 
-def save(folder, collection, rows):
+def save(folder, collection, rows, announce=True):
     """Publish the plan and map together; a repeat with identical content is harmless."""
     destination = folder / "phase1"
     with TemporaryDirectory(dir=folder, prefix=".phase1-") as tmp:
@@ -187,6 +187,8 @@ def save(folder, collection, rows):
                 os.link(staging/"route.svg", destination/"route.svg")
             except FileExistsError:
                 pass
+    if not announce:
+        return
     count = sum(row["photo_count"] for row in rows)
     print(f"Phase 1 has {len(rows)} waypoints and {count} planned photos.")
     print(f"Field map: {destination / 'route.svg'}")

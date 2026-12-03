@@ -3,19 +3,24 @@ import math
 from xml.etree import ElementTree as ET
 
 
-def write_map(path, collection, rows):
-    area = collection["features"][0]
-    ring = area["geometry"]["coordinates"][0]
+def field_projection(ring, centre_x, centre_y, available_width, available_height):
     west, east = min(p[0] for p in ring), max(p[0] for p in ring)
     south, north = min(p[1] for p in ring), max(p[1] for p in ring)
     lon_scale = math.cos(math.radians((south + north) / 2))
     width, height = (east - west) * lon_scale, north - south
-    scale = min(790 / width, 445 / height)
+    scale = min(available_width / width, available_height / height)
 
     def position(lon, lat):
-        return (460 + ((lon-west)*lon_scale-width/2)*scale,
-                316 + (height/2-(lat-south))*scale)
+        return (centre_x + ((lon-west)*lon_scale-width/2)*scale,
+                centre_y + (height/2-(lat-south))*scale)
 
+    return position, (west, south, east, north)
+
+
+def write_map(path, collection, rows):
+    area = collection["features"][0]
+    ring = area["geometry"]["coordinates"][0]
+    position, (west, south, east, north) = field_projection(ring, 460, 316, 790, 445)
     root = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 920 620",
                       width="920", height="620", role="img")
     name = area["properties"]["site_name"]

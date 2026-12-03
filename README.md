@@ -11,26 +11,25 @@ Run the two scripts in order. Each survey starts with the WGS84 coordinates you 
 
 ## Phase 1 — Enter your field coordinates
 
-Extract the kit and run the following command from the project directory with Python 3.8 or later. On Windows, use `py -3` in place of `python3`.
+Extract the kit and run the following command from the project directory with Python 3.8 or later and Tk installed. On Windows, use `py -3` in place of `python3`.
 
 ```sh
 python3 phase1.py
 ```
 
-Enter the site name, then use one of these methods. Type each coordinate pair as **latitude, longitude** in WGS84 decimal degrees. South and west use negative values.
+The desktop planner opens with a blank field. Select **Load example** to practise, or enter your own field. The survey name is optional. Use **latitude, longitude** in WGS84 decimal degrees. South and west use negative values.
 
-- **Rectangle** — enter two opposite corners, one pair per line. Press Enter on an empty line to finish.
-- **Polygon** — enter three or more corners in order around the perimeter. Press Enter on an empty line to finish.
-- **Centre and size** — type `center` at the first corner prompt. Enter the centre coordinates, the east–west width and the north–south height in metres.
+- **Corners** — enter two opposite corners for a rectangle, or three or more corners in perimeter order for a polygon. Use one pair per line.
+- **Centre + size** — enter one coordinate pair, the east–west width and the north–south height in metres.
 
-For example, the following two lines define opposite corners of a fictional rectangle.
+These are the two opposite corners loaded by **Load example**.
 
 ```text
 24.0000, 120.0000
 24.0010, 120.0020
 ```
 
-Phase 1 prints the path to a new survey folder under `briefings/`. Open `phase1/route.svg` to see the field you entered and the numbered route. The map is generated locally from your coordinates.
+Select **Preview route** to see the field outline, waypoint order and photo stops. Edit and preview again as needed. Select **Export waypoints** to write the survey, then choose **Open survey folder** to find the route map, waypoint CSV and blank photo log. Each new survey gets its own folder under `briefings/`.
 
 | File in the survey folder | Use |
 | --- | --- |
@@ -67,7 +66,7 @@ Open the completed capture log when prompted. Phase 2 uses the boundary from tha
 
 ## Command-line options
 
-For a repeatable setup, supply your own coordinates and folder directly. The values below are examples.
+Use `python3 phase1.py --cli` for the original terminal prompts. For a repeatable setup, supply your own coordinates and folder directly. The values below are examples.
 
 ```sh
 python3 phase1.py --folder field-a area --name "Field A" --center "24.0000,120.0000" --width-m 200 --height-m 100

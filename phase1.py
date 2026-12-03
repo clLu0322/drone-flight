@@ -139,7 +139,7 @@ def prompt_boundary():
         points.append(parse_location(value))
 
 
-def write_step(folder, number, features):
+def write_step(folder, number, features, announce=True):
     """Make the new file visible only when complete; never replace a shared step."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ("000-area.geojson" if number == 0 else f"{number:03d}-waypoint.geojson")
@@ -160,7 +160,8 @@ def write_step(folder, number, features):
         raise ValueError("This step already exists. Check the current briefing before adding another.") from None
     finally:
         temp_path.unlink(missing_ok=True)
-    print(f"Created {path}")
+    if announce:
+        print(f"Created {path}")
 
 
 def snapshots(folder):
@@ -208,13 +209,28 @@ def setup_area(args, existing):
         ring = input_boundary([parse_location(text) for text in args.corner])
     else:
         ring = prompt_boundary()
+    collection, rows = survey_plan(name, ring, args.lanes, args.photos)
+    save_survey(args.folder, collection, rows)
+
+
+def survey_plan(name, ring, lanes=3, photos=3):
     polygon = feature("Polygon", [ring],
-                      {"site_name":name, "stroke":"#327364", "fill":"#86c9b8", "fill-opacity":0.18})
-    collection, rows = transects.plan(polygon, args.lanes, args.photos)
-    write_step(args.folder, 0, [polygon])
-    transects.save(args.folder, collection, rows)
-    if not (args.folder / "captures.csv").exists():
-        print(f"Capture log: {template(args.folder)}")
+                      {"site_name": name, "stroke": "#327364", "fill": "#86c9b8", "fill-opacity": 0.18})
+    return transects.plan(polygon, lanes, photos)
+
+
+def save_survey(folder, collection, rows, announce=True):
+    write_step(folder, 0, [collection["features"][0]], announce)
+    transects.save(folder, collection, rows, announce)
+    if not (folder / "captures.csv").exists():
+        log = template(folder)
+        if announce:
+            print(f"Capture log: {log}")
+
+
+def new_survey_folder():
+    base = Path(__file__).resolve().parent / "briefings"
+    return base / (datetime.now().strftime("survey-%Y%m%d-%H%M%S") + "-" + uuid4().hex[:6])
 
 
 def add_waypoint(args, sequence):
@@ -238,6 +254,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, default=None,
                         help="survey folder")
+    interface = parser.add_mutually_exclusive_group()
+    interface.add_argument("--gui", action="store_true", help="open the desktop survey planner")
+    interface.add_argument("--cli", action="store_true", help="enter the site in the terminal")
     sub = parser.add_subparsers(dest="command")
     area = sub.add_parser("area", help="select the study area and create a Phase 1 mission")
     area.add_argument("--name", help="site name")
@@ -258,8 +277,16 @@ def main():
     show.add_argument("step", nargs="?", help="phase1 or a manual step number")
     args = parser.parse_args()
     default_folder = Path(__file__).resolve().parent / "briefings"
+    if args.command and (args.gui or args.cli):
+        parser.error("Use --gui or --cli without a subcommand.")
+    if args.command is None and (args.gui or (not args.cli and args.folder is None)):
+        try:
+            from flightkit.survey_window import open_window
+        except ImportError as exc:
+            raise ValueError("The desktop planner requires Python with Tk. Use --cli for terminal entry.") from exc
+        return open_window(args.folder)
     if args.command is None:
-        folder = args.folder or default_folder / (datetime.now().strftime("survey-%Y%m%d-%H%M%S") + "-" + uuid4().hex[:6])
+        folder = args.folder or new_survey_folder()
         args = area.parse_args([])
         args.command = "area"
         args.folder = folder
